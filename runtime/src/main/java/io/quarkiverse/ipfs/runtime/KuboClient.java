@@ -339,8 +339,9 @@ public class KuboClient {
      * On timeout or cancellation, the client releases the HTTP response and interrupts the transfer. A destination
      * write already in progress can finish after the future completes if the destination does not respond to interruption.
      * I/O errors, incomplete responses and Kubo stream errors fail with {@link UncheckedIOException}.
-     * A proxy that finishes the body and closes the socket still completes successfully, including when the caller
-     * is slow to read. The response is drained into a bounded buffer so that close does not discard unread bytes.
+     * A socket close after every advertised byte has been written still completes successfully. A slow caller
+     * keeps the socket reading until 8 MiB is buffered. A larger unread remainder can still be lost if the peer
+     * finishes and closes while that socket is paused.
      */
     public CompletableFuture<Long> writeFile(String cidString, OutputStream output) {
         return metrics.record(KuboMetrics.Operation.CAT, metrics.start(), streamFile(cidString, output));
