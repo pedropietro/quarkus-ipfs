@@ -23,6 +23,7 @@ Quarkus IPFS embeds a Peergos Nabu node in a Quarkus application. Inject CDI ser
 - `DagService.addFile(String, InputStream)` is deprecated and ignores the name, so the content CID stays address-only. Link that CID from `makeDirectory` when the file needs a name.
 - Block, DAG, IPNS, and Kubo work runs on a managed executor that does not carry the caller's JTA transaction. Joining those futures inside `@Transactional` leaves the caller's transaction on its own thread.
 - `KuboClient.writeFile` keeps reading a Kubo `cat` until 8 MiB is buffered. An HTTPS proxy that finishes a transfer of that size and closes the socket no longer drops the unread tail. A close after every advertised byte has been written still succeeds. A larger unread remainder can still be lost if the caller is slower than that buffer and the peer closes.
+- Pushing `v0.12.0` does not publish to Maven Central. After the tag is on `main`, run **Publish to Maven Central** manually from `main` with `release_tag` set to `v0.12.0` and `deployment_id` empty. That run checks out the tag, runs Build, then signs and uploads.
 
 ## Embedded node architecture
 

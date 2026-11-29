@@ -23,6 +23,7 @@ Quarkus IPFS incorpora um nó Peergos Nabu em uma aplicação Quarkus. Injete se
 - `DagService.addFile(String, InputStream)` está obsoleto e ignora o nome, então o CID de conteúdo continua endereçando só os bytes. Ligue esse CID com `makeDirectory` quando o arquivo precisar de um nome.
 - O trabalho de bloco, DAG, IPNS e Kubo roda em um executor gerenciado que não transporta a transação JTA do chamador. Aguardar esses futuros dentro de `@Transactional` deixa a transação do chamador na thread original.
 - `KuboClient.writeFile` continua lendo um `cat` do Kubo até acumular 8 MiB. Um proxy HTTPS que termina uma transferência desse tamanho e fecha o soquete não descarta mais o restante ainda não lido. Um fechamento depois de todos os bytes anunciados ainda conclui com sucesso. Um restante maior pode se perder se o chamador for mais lento que esse buffer e o par fechar a conexão.
+- Enviar a tag `v0.12.0` não publica no Maven Central. Com a tag em `main`, execute **Publish to Maven Central** manualmente a partir de `main`, com `release_tag` igual a `v0.12.0` e `deployment_id` vazio. Essa execução faz checkout da tag, roda o Build e depois assina e envia os artefatos.
 
 ## Arquitetura do nó embutido
 
