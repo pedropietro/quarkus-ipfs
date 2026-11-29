@@ -14,11 +14,14 @@ import java.util.function.Supplier;
 import jakarta.inject.Inject;
 
 import org.eclipse.microprofile.context.ManagedExecutor;
+import org.eclipse.microprofile.context.ThreadContext;
 import org.peergos.BitswapBlockService;
 import org.peergos.EmbeddedIpfs;
 import org.peergos.Want;
 
 import io.ipfs.cid.Cid;
+import io.smallrye.context.api.ManagedExecutorConfig;
+import io.smallrye.context.api.NamedInstance;
 
 /** CDI bean for raw block operations. All failures are reported by the returned future. */
 public class BlockService {
@@ -27,6 +30,8 @@ public class BlockService {
     EmbeddedIpfs ipfs;
 
     @Inject
+    @ManagedExecutorConfig(cleared = ThreadContext.TRANSACTION)
+    @NamedInstance(IpfsExecutors.NAME)
     ManagedExecutor executor;
 
     @Inject

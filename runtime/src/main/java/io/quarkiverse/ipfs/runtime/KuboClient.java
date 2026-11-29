@@ -38,6 +38,7 @@ import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 
 import org.eclipse.microprofile.context.ManagedExecutor;
+import org.eclipse.microprofile.context.ThreadContext;
 import org.jboss.logging.Logger;
 
 import com.google.gson.JsonObject;
@@ -48,6 +49,8 @@ import io.quarkiverse.ipfs.runtime.config.IpfsRuntimeConfig;
 import io.quarkus.tls.CertificateUpdatedEvent;
 import io.quarkus.tls.TlsConfiguration;
 import io.quarkus.tls.TlsConfigurationRegistry;
+import io.smallrye.context.api.ManagedExecutorConfig;
+import io.smallrye.context.api.NamedInstance;
 import io.vertx.core.Future;
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
@@ -75,8 +78,9 @@ public class KuboClient {
     private final Optional<String> bearerToken;
 
     @Inject
-    KuboClient(IpfsRuntimeConfig config, ManagedExecutor executor, Vertx vertx, TlsConfigurationRegistry tlsRegistry,
-            KuboMetrics metrics) {
+    KuboClient(IpfsRuntimeConfig config,
+            @ManagedExecutorConfig(cleared = ThreadContext.TRANSACTION) @NamedInstance(IpfsExecutors.NAME) ManagedExecutor executor,
+            Vertx vertx, TlsConfigurationRegistry tlsRegistry, KuboMetrics metrics) {
         this.vertx = vertx;
         this.executor = executor;
         this.metrics = metrics;
@@ -334,6 +338,7 @@ public class KuboClient {
      * On timeout or cancellation, the client releases the HTTP response and interrupts the transfer. A destination
      * write already in progress can finish after the future completes if the destination does not respond to interruption.
      * I/O errors, incomplete responses and Kubo stream errors fail with {@link UncheckedIOException}.
+     * A socket close after every advertised byte has been written still completes successfully.
      */
     public CompletableFuture<Long> writeFile(String cidString, OutputStream output) {
         return metrics.record(KuboMetrics.Operation.CAT, metrics.start(), streamFile(cidString, output));
@@ -354,6 +359,9 @@ public class KuboClient {
 
     /**
      * Import one UnixFS file through Kubo's {@code add} RPC and return its root CID as a string.
+     * The request uses the embedded importer's layout: CIDv1, SHA-256, 256 KiB chunks, raw leaves,
+     * a balanced DAG, and at most {@link DagService#MAX_FILE_LINKS} links per file node.
+     * The same bytes therefore receive the same root CID from {@link DagService#addFile(java.io.InputStream)}.
      * Set {@code pin} to ask Kubo to retain the imported file during garbage collection.
      * The caller owns the source and must keep it open while the transfer reads it.
      * The configured timeout covers the entire upload and response. On timeout or cancellation, a source read
@@ -363,7 +371,7 @@ public class KuboClient {
     public CompletableFuture<String> addFile(InputStream input, boolean pin) {
         Objects.requireNonNull(input, "input");
         return metrics.record(KuboMetrics.Operation.ADD, metrics.start(),
-                transfer(exchange -> exchange.request("add?cid-version=1&pin=" + pin + "&progress=false&enc=json",
+                transfer(exchange -> exchange.request(addPath(pin),
                         request -> uploadFile(input, request, exchange.result))));
     }
 
@@ -432,6 +440,16 @@ public class KuboClient {
                 opened.thenAccept(HttpClientRequest::reset);
             }
         }
+    }
+
+    /**
+     * Keep these parameters aligned with {@link DagService}. Kubo config defaults are not stable across releases,
+     * and CIDv1 alone does not force the chunker, hash, raw leaves, or link limit when the node config overrides them.
+     */
+    private static String addPath(boolean pin) {
+        return "add?cid-version=1&hash=sha2-256&chunker=size-" + DagService.CHUNK_SIZE
+                + "&raw-leaves=true&max-file-links=" + DagService.MAX_FILE_LINKS
+                + "&trickle=false&pin=" + pin + "&progress=false&enc=json";
     }
 
     private HttpRequest request(String path) {
@@ -533,13 +551,28 @@ public class KuboClient {
             throw new IOException("Kubo cat did not return a valid file size");
         }
         long written = 0;
-        for (Buffer chunk; (chunk = reply.next()) != null;) {
-            checkActive(result);
-            byte[] bytes = chunk.getBytes();
-            output.write(bytes);
-            written += bytes.length;
+        boolean closed = false;
+        try {
+            for (Buffer chunk; (chunk = reply.next()) != null;) {
+                checkActive(result);
+                byte[] bytes = chunk.getBytes();
+                output.write(bytes);
+                written += bytes.length;
+            }
+        } catch (IOException failure) {
+            // A proxy can close the socket after the last body byte, before the end callback.
+            if (written != size || !(failure.getCause() instanceof io.vertx.core.http.HttpClosedException)) {
+                throw failure;
+            }
+            closed = true;
         }
-        reply.checkTrailer("cat");
+        try {
+            reply.checkTrailer("cat");
+        } catch (RuntimeException failure) {
+            if (!closed) {
+                throw failure;
+            }
+        }
         if (written != size) {
             throw new IOException("Kubo cat returned " + written + " bytes, expected " + size);
         }

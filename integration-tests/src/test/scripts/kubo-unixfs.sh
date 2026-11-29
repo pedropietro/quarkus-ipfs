@@ -97,6 +97,25 @@ kubo cat "/ipfs/$quarkus_dir/payload.bin" >"$work/read-by-kubo-dir.bin"
 cmp "$work/quarkus.bin" "$work/read-by-kubo-dir.bin"
 printf 'Quarkus -> Kubo: nested file and directory entry matched.\n'
 
+# DagService and Kubo must agree on the root CID, not only on the bytes read back.
+compare_add_cid() {
+    local label=$1 file=$2
+    local embedded kubo_cid
+    embedded=$(request --max-time 180 -X POST -H 'Content-Type: application/octet-stream' --upload-file - \
+        "$QUARKUS_URL/unixfs/file/stream" <"$file")
+    docker cp "$file" "$KUBO_CONTAINER:/tmp/cid-fixture.bin"
+    kubo_cid=$(kubo add -Q --pin=false --cid-version=1 --raw-leaves=true --chunker=size-262144 \
+        --hash=sha2-256 --max-file-links=174 /tmp/cid-fixture.bin)
+    test "$embedded" = "$kubo_cid"
+    printf 'CID match (%s): %s\n' "$label" "$embedded"
+}
+
+dd if=/dev/urandom of="$work/over-256k.bin" bs=262144 count=1 status=none
+dd if=/dev/urandom of="$work/over-256k-tail.bin" bs=123 count=1 status=none
+cat "$work/over-256k.bin" "$work/over-256k-tail.bin" >"$work/over.bin"
+compare_add_cid 'above 256 KiB' "$work/over.bin"
+compare_add_cid 'nested links' "$work/quarkus.bin"
+
 compare_directory Nabu root "$quarkus_dir"
 compare_directory Nabu empty "$quarkus_empty"
 compare_directory Nabu nested "$quarkus_nested"

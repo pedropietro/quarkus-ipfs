@@ -13,12 +13,15 @@ import java.util.concurrent.TimeUnit;
 import jakarta.inject.Inject;
 
 import org.eclipse.microprofile.context.ManagedExecutor;
+import org.eclipse.microprofile.context.ThreadContext;
 import org.peergos.EmbeddedIpfs;
 import org.peergos.protocol.ipns.IpnsRecord;
 
 import io.ipfs.multihash.Multihash;
 import io.libp2p.core.PeerId;
 import io.libp2p.core.crypto.PrivKey;
+import io.smallrye.context.api.ManagedExecutorConfig;
+import io.smallrye.context.api.NamedInstance;
 
 /**
  * IPNS publish and resolve operations.
@@ -32,6 +35,8 @@ public class IpnsService {
     IpfsNodeInfo nodeInfo;
 
     @Inject
+    @ManagedExecutorConfig(cleared = ThreadContext.TRANSACTION)
+    @NamedInstance(IpfsExecutors.NAME)
     ManagedExecutor executor;
 
     @Inject

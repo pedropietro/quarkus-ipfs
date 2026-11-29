@@ -14,17 +14,25 @@ The README includes a complete REST resource that injects `BlockService`, writes
 == UnixFS files and directories
 
 Use `DagService` to add files, read a file by its root CID, and create or list named directory entries.
+`addFile(InputStream)` returns the CID of the bytes alone. The file name is not stored in the UnixFS file node.
+`addFile(String, InputStream)` is deprecated and ignores the name, so existing callers keep the same CID.
+To publish the file under a name, link that CID from `makeDirectory`.
 New UnixFS directories have a deterministic link order.
 `listDirectory(cid)` returns the names in the directory's encoded order.
 `listDirectoryEntries(cid)` returns an immutable list of direct entries with their names and linked CIDs in that same order.
 Use a child directory's CID to list its entries.
 The extension writes 256 KiB raw leaves and limits each newly imported file node to 174 ordered links. Larger imports use nested file nodes.
-Files within the limit keep the previous encoding. Re-importing larger files can yield a different root CID, and existing flat roots remain readable.
+File nodes use the Kubo 0.43 DAG-PB encoding, including an empty link name, so the same bytes produce the same root CID as Kubo with CIDv1, SHA-256, 256 KiB chunks, raw leaves, a balanced layout, and 174 links.
+A file of at most one chunk stays a raw block, and its CID is unchanged.
+Re-importing a multi-block file stored by an earlier release can yield a new root CID. Existing blocks, including flat roots from versions through 0.6.0, remain readable.
 The extension reads raw files and DAG-PB UnixFS files, including inline data and nested file nodes.
 `getFile(cid)` returns a byte array containing the complete file.
 Use `writeFile(cid, output)` to write the file to an `OutputStream` in block order and obtain the byte count from the returned future.
 Keep the stream open until the future completes and close or flush it in the caller.
 If reading or writing fails, the destination may already contain part of the file.
+Block, DAG, IPNS, and Kubo work runs on a managed executor that does not carry the caller's JTA transaction.
+Joining those futures inside `@Transactional` leaves the caller's transaction on its own thread.
+The IPFS operations are not enlisted in that transaction.
 With FILE storage, the application can read files larger than the heap without retaining the whole payload in memory.
 Keep the blocks for existing CIDs. The extension recognizes the multiblock file layout produced by versions through 0.2.0 and reads the names and linked CIDs in directories written by those versions.
 The legacy file format remains readable by Quarkus IPFS. For a standard UnixFS file CID, import the file again and use the new CID.
@@ -107,6 +115,7 @@ On cancellation or timeout, the client releases the HTTP response and interrupts
 An in-progress write can finish later if the destination ignores interruption. The destination can contain partial data after a failure.
 
 Call `KuboClient.addFile(input, pin)` to import one UnixFS file with the Kubo add RPC and return its root CID.
+The client sends `cid-version=1`, `hash=sha2-256`, `chunker=size-262144`, `raw-leaves=true`, `max-file-links=174`, and `trickle=false`, so the CID matches `DagService` for the same bytes.
 The caller closes the input stream. Set `pin` to choose whether Kubo retains the imported file during garbage collection.
 The timeout covers the request body and response. Cancellation or timeout can leave data on the Kubo node.
 Both file operations check for an `X-Stream-Error` trailer before reporting success. A late server error fails the future even after the client receives the CID or writes every advertised byte.

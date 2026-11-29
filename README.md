@@ -107,7 +107,7 @@ cid=$(curl -fsS -H 'Content-Type: application/octet-stream' \
 curl -fsS "http://localhost:8080/blocks/$cid"
 ```
 
-The response is `hello ipfs`. The default `RAM` store lives for one application run. To persist blocks, set `quarkus.ipfs.storage-type=FILE` and `quarkus.ipfs.storage-path` to a dedicated directory that the application can write to. [Storage, Dev Services, and network configuration](docs/modules/ROOT/pages/index.adoc)
+The response is `hello ipfs`. The default `RAM` store lives for one application run. Block, DAG, IPNS, and Kubo calls use a managed executor that does not carry the caller's JTA transaction, so joining them inside `@Transactional` does not move that transaction onto a worker thread. The IPFS work itself is not part of the transaction. To persist blocks, set `quarkus.ipfs.storage-type=FILE` and `quarkus.ipfs.storage-path` to a dedicated directory that the application can write to. [Storage, Dev Services, and network configuration](docs/modules/ROOT/pages/index.adoc)
 
 ## Install from a source checkout
 
@@ -173,7 +173,7 @@ For authenticated Kubo RPC, grant the configured bearer token access to `/api/v0
 
 ### Import a UnixFS file through Kubo
 
-Call `KuboClient.addFile(input, pin)` to upload a file as a stream and receive its root CID. Set `pin` to choose whether Kubo should retain the file during garbage collection. The caller closes the input stream. Grant the bearer token access to `/api/v0/add` for uploads. Both file operations report an error if Kubo sends an `X-Stream-Error` trailer.
+Call `KuboClient.addFile(input, pin)` to upload a file as a stream and receive its root CID. The client asks Kubo for the same UnixFS layout as the embedded node: CIDv1, SHA-256, 256 KiB chunks, raw leaves, a balanced DAG, and at most 174 links per file node. For the same bytes, that CID matches `DagService.addFile(InputStream)`. That method addresses the bytes alone. `addFile(String, InputStream)` is deprecated and ignores the name so existing callers keep the same CID. Link the CID from `makeDirectory` when the file needs a name. Set `pin` to choose whether Kubo should retain the file during garbage collection. The caller closes the input stream. Grant the bearer token access to `/api/v0/add` for uploads. Both file operations report an error if Kubo sends an `X-Stream-Error` trailer.
 
 ```java
 try (var input = Files.newInputStream(source)) {
@@ -222,6 +222,6 @@ QUARKUS_URL=http://127.0.0.1:8080 KUBO_CONTAINER=quarkus-ipfs-kubo \
 docker stop quarkus-ipfs-kubo
 ```
 
-The test transfers blocks by CID and verifies that both implementations read the original multiblock file and its directory entry.
+The test transfers blocks by CID and verifies that both implementations read the original multiblock file and its directory entry. It also checks that a file larger than 256 KiB and a file that needs nested links get the same root CID from the embedded node and from Kubo.
 
 [Maven Central release preparation](docs/publishing-central.md)

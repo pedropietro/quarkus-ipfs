@@ -4,11 +4,13 @@ import static io.restassured.RestAssured.given;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hamcrest.CoreMatchers.is;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -48,6 +50,18 @@ public class KuboResourceTest {
     @Test
     void importsOneFileAndLeavesTheSourceOpen() {
         assertUpload(UploadReply.CID, "read", "cid:" + OK + ":false");
+    }
+
+    @Test
+    void requestsTheEmbeddedUnixFsLayout() {
+        rpc.lastAddQuery = null;
+        assertUpload(UploadReply.CID, "read", "cid:" + OK + ":false");
+        String query = rpc.lastAddQuery;
+        assertNotNull(query);
+        for (String parameter : List.of("cid-version=1", "hash=sha2-256", "chunker=size-262144", "raw-leaves=true",
+                "max-file-links=174", "trickle=false", "pin=true", "progress=false", "enc=json")) {
+            assertTrue(query.contains(parameter), query);
+        }
     }
 
     @Test
@@ -273,7 +287,10 @@ public class KuboResourceTest {
             }
         }
 
+        private volatile String lastAddQuery;
+
         private void addFile(HttpExchange exchange) throws IOException {
+            lastAddQuery = exchange.getRequestURI().getRawQuery();
             exchange.getRequestBody().transferTo(OutputStream.nullOutputStream());
             switch (uploadReply) {
                 case CID -> respond(exchange, 200, ("{\"Hash\":\"" + OK + "\"}\n").getBytes(UTF_8));

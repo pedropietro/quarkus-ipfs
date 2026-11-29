@@ -38,7 +38,7 @@ public class UnixFsResource {
     @Consumes(MediaType.APPLICATION_OCTET_STREAM)
     @Produces(MediaType.TEXT_PLAIN)
     public CompletionStage<String> addFile(byte[] bytes) {
-        return dag.addFile("payload.bin", new ByteArrayInputStream(bytes));
+        return dag.addFile(new ByteArrayInputStream(bytes));
     }
 
     @GET
@@ -54,7 +54,7 @@ public class UnixFsResource {
     @Produces(MediaType.TEXT_PLAIN)
     @Blocking
     public String addStream(InputStream input) {
-        return dag.addFile("payload.bin", input).join();
+        return dag.addFile(input).join();
     }
 
     @GET

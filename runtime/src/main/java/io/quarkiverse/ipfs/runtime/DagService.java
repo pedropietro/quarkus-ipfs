@@ -15,9 +15,12 @@ import java.util.concurrent.RejectedExecutionException;
 import jakarta.inject.Inject;
 
 import org.eclipse.microprofile.context.ManagedExecutor;
+import org.eclipse.microprofile.context.ThreadContext;
 
 import io.ipfs.cid.Cid;
 import io.quarkiverse.ipfs.runtime.UnixFs.FileLink;
+import io.smallrye.context.api.ManagedExecutorConfig;
+import io.smallrye.context.api.NamedInstance;
 
 /** File and directory operations over raw and UnixFS DAG-PB blocks. */
 public class DagService {
@@ -29,17 +32,35 @@ public class DagService {
     BlockService blockService;
 
     @Inject
+    @ManagedExecutorConfig(cleared = ThreadContext.TRANSACTION)
+    @NamedInstance(IpfsExecutors.NAME)
     ManagedExecutor executor;
 
     /**
-     * Store a file and return its root CID. Single-chunk files use the raw codec.
-     * Larger files use UnixFS nodes with at most 174 ordered links per node.
+     * Store a file and return its root CID.
+     * The CID addresses the bytes only. A file name is not part of the UnixFS file node;
+     * link the returned CID from {@link #makeDirectory(Map)} when the name must be stored.
+     * Single-chunk files use the raw codec. Larger files use UnixFS nodes with at most 174 ordered links per node.
      * The caller owns the input stream.
      */
-    public CompletableFuture<String> addFile(String name, InputStream data) {
+    public CompletableFuture<String> addFile(InputStream data) {
+        Objects.requireNonNull(data, "data");
         var importer = new FileImport(data);
         importer.readNext();
         return importer.result;
+    }
+
+    /**
+     * Store a file and return its root CID.
+     *
+     * @param name ignored. The CID addresses {@code data} only, so a different name cannot change it.
+     * @param data file bytes. The caller owns the stream.
+     * @deprecated Use {@link #addFile(InputStream)}. To publish the file under a name, link the CID from
+     *             {@link #makeDirectory(Map)}.
+     */
+    @Deprecated
+    public CompletableFuture<String> addFile(String name, InputStream data) {
+        return addFile(data);
     }
 
     /** Read a raw or DAG-PB UnixFS file into memory. */
