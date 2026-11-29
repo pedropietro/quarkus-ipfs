@@ -113,6 +113,9 @@ Call `KuboClient.writeFile(cid, output)` to stream a UnixFS file and obtain the 
 The caller manages flushing and closing the destination.
 On cancellation or timeout, the client releases the HTTP response and interrupts the transfer.
 An in-progress write can finish later if the destination ignores interruption. The destination can contain partial data after a failure.
+A socket close after every advertised byte has been written still completes successfully.
+While the caller is slow, the client keeps reading until 8 MiB is buffered.
+A larger unread remainder can still be lost if the peer closes while the socket is paused.
 
 Call `KuboClient.addFile(input, pin)` to import one UnixFS file with the Kubo add RPC and return its root CID.
 The client sends `cid-version=1`, `hash=sha2-256`, `chunker=size-262144`, `raw-leaves=true`, `max-file-links=174`, and `trickle=false`, so the CID matches `DagService` for the same bytes.
