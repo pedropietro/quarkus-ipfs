@@ -599,7 +599,8 @@ public class KuboClient {
         }
         if (entity != null) {
             var trailers = entity.getTrailers();
-            if (trailers != null && trailers.get().stream().anyMatch(header -> "X-Stream-Error".equalsIgnoreCase(header.getName()))) {
+            if (trailers != null
+                    && trailers.get().stream().anyMatch(header -> "X-Stream-Error".equalsIgnoreCase(header.getName()))) {
                 throw new StreamException("cat");
             }
         }
