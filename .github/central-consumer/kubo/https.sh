@@ -9,7 +9,7 @@ verify_https() {
         -keyout "$certificates/untrusted.key" -out "$certificates/untrusted.pem"
     openssl req -newkey rsa:2048 -nodes -subj '/CN=kubo-proxy' \
         -keyout "$certificates/server.key" -out "$certificates/server.csr"
-    printf 'subjectAltName=DNS:kubo-proxy,DNS:redirect-target\nextendedKeyUsage=serverAuth\n' >"$certificates/server.ext"
+    printf 'subjectAltName=DNS:kubo-proxy,DNS:redirect-target,DNS:kubo-diagnostic\nextendedKeyUsage=serverAuth\n' >"$certificates/server.ext"
     openssl x509 -req -in "$certificates/server.csr" -CA "$certificates/ca.pem" -CAkey "$certificates/ca.key" \
         -CAcreateserial -days 2 -extfile "$certificates/server.ext" -out "$certificates/server.pem"
     sed "s/@KUBO@/$kubo/g" "$fixture/kubo/nginx.conf" >"$certificates/nginx.conf"
@@ -43,6 +43,11 @@ verify_https() {
             verify_directories
         fi
         if [[ "$rotation_mode" != none ]]; then
+            if [[ "$reactor" == true ]]; then
+                source "$fixture/kubo/response-diagnostic.sh"
+                verify_response_diagnostics "$certificates"
+                verify_rotation_round "$certificates" "$work/rotation-control" control
+            fi
             verify_rotation "$certificates"
         fi
     fi

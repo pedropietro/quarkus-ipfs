@@ -66,7 +66,7 @@ network=
 cleanup() {
     local status=$?
     if [[ -n "$network" ]]; then
-        cleanup_network "$status" "$network" "$app" "$kubo" ${proxy:+"$proxy"}
+        cleanup_network "$status" "$network" "$app" "$kubo" ${proxy:+"$proxy"} ${diagnostic:+"$diagnostic"}
     fi
     rm -rf -- "$work"
 }
@@ -95,6 +95,9 @@ elif [[ "$scenario" != block ]]; then
     fi
     if [[ "$directory_policy" == true ]]; then
         cp -- "$fixture/kubo/KuboDirectoryPolicyCheck.java" "$work/src/main/java/org/acme/"
+    fi
+    if [[ "$reactor" == true && "$scenario" == kubo-https ]]; then
+        cp -- "$fixture/kubo/KuboResponseDiagnostic.java" "$work/src/main/java/org/acme/"
     fi
     if [[ "$rotation_mode" == automatic ]]; then
         package_args+=(-Pkubo-readiness)

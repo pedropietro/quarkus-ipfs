@@ -41,6 +41,7 @@ class KuboCaRotationCheck {
 
     void verify() throws Exception {
         boolean automatic = "true".equals(System.getenv("KUBO_TEST_AUTO_ROTATION"));
+        boolean control = "control".equals(System.getenv("KUBO_TEST_ROTATION_VARIANT"));
         byte[] smallFile = { 'I', 'P', 'F', 'S', 0, (byte) 0xff, '\n' };
         String smallCid = verifyExchange(smallFile);
         byte[] payload = new byte[4 * 1024 * 1024];
@@ -88,17 +89,21 @@ class KuboCaRotationCheck {
                     throw new IllegalStateException("Both Kubo transfers must be in flight before rotation");
                 }
                 signal("active");
-                awaitSignal("new-trust");
+                if (control) {
+                    awaitSignal("unchanged-trust");
+                    verifyExchange(smallFile);
+                } else {
+                    awaitSignal("new-trust");
+                    if (!automatic) {
+                        reloadManually(smallFile);
+                    }
+                    verifyRejected(smallCid, smallFile, "the old CA");
+                    signal("old-rejected");
 
-                if (!automatic) {
-                    reloadManually(smallFile);
+                    awaitSignal("new-proxy");
+                    verifyExchange(smallFile);
+                    System.out.println("The same Kubo client accepted the new CA for block/get, cat and add.");
                 }
-                verifyRejected(smallCid, smallFile, "the old CA");
-                signal("old-rejected");
-
-                awaitSignal("new-proxy");
-                verifyExchange(smallFile);
-                System.out.println("The same Kubo client accepted the new CA for block/get, cat and add.");
             } finally {
                 resume.countDown();
             }
@@ -106,16 +111,19 @@ class KuboCaRotationCheck {
             uploadedCid = upload.get(20, TimeUnit.SECONDS);
             if (download.get(20, TimeUnit.SECONDS) != payload.length
                     || !expectedDownloadHash.equals(sha256(downloaded.toByteArray()))) {
-                throw new IllegalStateException("Kubo CA rotation corrupted the in-flight download");
+                throw new IllegalStateException("Kubo transfer corrupted the in-flight download");
             }
         }
         var uploaded = new ByteArrayOutputStream();
         if (cid.equals(uploadedCid) || kubo.writeFile(uploadedCid, uploaded).get(20, TimeUnit.SECONDS) != uploadPayload.length
                 || !expectedUploadHash.equals(sha256(uploaded.toByteArray()))) {
-            throw new IllegalStateException("Kubo CA rotation corrupted the in-flight upload");
+            throw new IllegalStateException("Kubo transfer corrupted the in-flight upload");
         }
-        System.out.printf("Kubo CA rotation preserved the 4 MiB upload (SHA-256 %s) and download (SHA-256 %s).%n",
-                expectedUploadHash, expectedDownloadHash);
+        System.out.printf("Kubo with %s CA preserved the 4 MiB upload (SHA-256 %s) and download (SHA-256 %s).%n",
+                control ? "unchanged" : "rotated", expectedUploadHash, expectedDownloadHash);
+        if (control) {
+            return;
+        }
 
         signal("new-accepted");
         if (automatic) {
