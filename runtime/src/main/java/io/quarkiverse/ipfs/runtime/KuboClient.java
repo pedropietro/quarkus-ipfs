@@ -338,6 +338,7 @@ public class KuboClient {
      * On timeout or cancellation, the client releases the HTTP response and interrupts the transfer. A destination
      * write already in progress can finish after the future completes if the destination does not respond to interruption.
      * I/O errors, incomplete responses and Kubo stream errors fail with {@link UncheckedIOException}.
+     * A socket close after every advertised byte has been written still completes successfully.
      */
     public CompletableFuture<Long> writeFile(String cidString, OutputStream output) {
         return metrics.record(KuboMetrics.Operation.CAT, metrics.start(), streamFile(cidString, output));
@@ -550,13 +551,28 @@ public class KuboClient {
             throw new IOException("Kubo cat did not return a valid file size");
         }
         long written = 0;
-        for (Buffer chunk; (chunk = reply.next()) != null;) {
-            checkActive(result);
-            byte[] bytes = chunk.getBytes();
-            output.write(bytes);
-            written += bytes.length;
+        boolean closed = false;
+        try {
+            for (Buffer chunk; (chunk = reply.next()) != null;) {
+                checkActive(result);
+                byte[] bytes = chunk.getBytes();
+                output.write(bytes);
+                written += bytes.length;
+            }
+        } catch (IOException failure) {
+            // A proxy can close the socket after the last body byte, before the end callback.
+            if (written != size || !(failure.getCause() instanceof io.vertx.core.http.HttpClosedException)) {
+                throw failure;
+            }
+            closed = true;
         }
-        reply.checkTrailer("cat");
+        try {
+            reply.checkTrailer("cat");
+        } catch (RuntimeException failure) {
+            if (!closed) {
+                throw failure;
+            }
+        }
         if (written != size) {
             throw new IOException("Kubo cat returned " + written + " bytes, expected " + size);
         }
