@@ -173,7 +173,7 @@ Para usar os RPCs autenticados do Kubo, dê ao token bearer acesso a `/api/v0/ca
 
 ### Importação de arquivo UnixFS pelo Kubo
 
-Chame `KuboClient.addFile(input, pin)` para enviar um arquivo em streaming e obter seu CID raiz. Use `pin` para escolher se o Kubo deve conservar o arquivo durante a coleta de lixo. Feche o fluxo de entrada na aplicação. Dê ao token bearer acesso a `/api/v0/add` para uploads. As duas operações de arquivo sinalizam erro se o Kubo enviar o trailer HTTP `X-Stream-Error`.
+Chame `KuboClient.addFile(input, pin)` para enviar um arquivo em streaming e obter seu CID raiz. O cliente pede ao Kubo o mesmo leiaute UnixFS do nó embutido: CIDv1, SHA-256, blocos de 256 KiB, folhas brutas, um DAG balanceado e no máximo 174 ligações por nó de arquivo. Para os mesmos bytes, esse CID coincide com `DagService.addFile`. Use `pin` para escolher se o Kubo deve conservar o arquivo durante a coleta de lixo. Feche o fluxo de entrada na aplicação. Dê ao token bearer acesso a `/api/v0/add` para uploads. As duas operações de arquivo sinalizam erro se o Kubo enviar o trailer HTTP `X-Stream-Error`.
 
 ```java
 try (var input = Files.newInputStream(source)) {
@@ -220,6 +220,6 @@ QUARKUS_URL=http://127.0.0.1:8080 KUBO_CONTAINER=quarkus-ipfs-kubo \
 docker stop quarkus-ipfs-kubo
 ```
 
-O teste transfere blocos por CID e verifica se as duas implementações leem o arquivo original de vários blocos e sua entrada de diretório.
+O teste transfere blocos por CID e verifica se as duas implementações leem o arquivo original de vários blocos e sua entrada de diretório. Também confere se um arquivo maior que 256 KiB e um arquivo que exige ligações aninhadas recebem o mesmo CID raiz do nó embutido e do Kubo.
 
 [Preparação da publicação no Maven Central](docs/publishing-central.md)

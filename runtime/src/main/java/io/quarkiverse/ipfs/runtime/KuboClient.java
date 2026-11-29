@@ -354,6 +354,9 @@ public class KuboClient {
 
     /**
      * Import one UnixFS file through Kubo's {@code add} RPC and return its root CID as a string.
+     * The request uses the embedded importer's layout: CIDv1, SHA-256, 256 KiB chunks, raw leaves,
+     * a balanced DAG, and at most {@link DagService#MAX_FILE_LINKS} links per file node.
+     * The same bytes therefore receive the same root CID from {@link DagService#addFile(String, java.io.InputStream)}.
      * Set {@code pin} to ask Kubo to retain the imported file during garbage collection.
      * The caller owns the source and must keep it open while the transfer reads it.
      * The configured timeout covers the entire upload and response. On timeout or cancellation, a source read
@@ -363,7 +366,7 @@ public class KuboClient {
     public CompletableFuture<String> addFile(InputStream input, boolean pin) {
         Objects.requireNonNull(input, "input");
         return metrics.record(KuboMetrics.Operation.ADD, metrics.start(),
-                transfer(exchange -> exchange.request("add?cid-version=1&pin=" + pin + "&progress=false&enc=json",
+                transfer(exchange -> exchange.request(addPath(pin),
                         request -> uploadFile(input, request, exchange.result))));
     }
 
@@ -432,6 +435,16 @@ public class KuboClient {
                 opened.thenAccept(HttpClientRequest::reset);
             }
         }
+    }
+
+    /**
+     * Keep these parameters aligned with {@link DagService}. Kubo config defaults are not stable across releases,
+     * and CIDv1 alone does not force the chunker, hash, raw leaves, or link limit when the node config overrides them.
+     */
+    private static String addPath(boolean pin) {
+        return "add?cid-version=1&hash=sha2-256&chunker=size-" + DagService.CHUNK_SIZE
+                + "&raw-leaves=true&max-file-links=" + DagService.MAX_FILE_LINKS
+                + "&trickle=false&pin=" + pin + "&progress=false&enc=json";
     }
 
     private HttpRequest request(String path) {

@@ -54,9 +54,8 @@ final class UnixFs {
             for (Link link : links) {
                 out.writeByteArray(2, encode(fields -> {
                     fields.writeByteArray(1, link.cid().toBytes());
-                    if (!link.name().isEmpty()) {
-                        fields.writeBytes(2, link.name());
-                    }
+                    // Kubo 0.43 writes the name even when it is empty. Omitting it changes every multi-block CID.
+                    fields.writeBytes(2, link.name());
                     if (link.totalSize() >= 0) {
                         fields.writeUInt64(3, link.totalSize());
                     }
