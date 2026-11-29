@@ -38,6 +38,7 @@ import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 
 import org.eclipse.microprofile.context.ManagedExecutor;
+import org.eclipse.microprofile.context.ThreadContext;
 import org.jboss.logging.Logger;
 
 import com.google.gson.JsonObject;
@@ -48,6 +49,8 @@ import io.quarkiverse.ipfs.runtime.config.IpfsRuntimeConfig;
 import io.quarkus.tls.CertificateUpdatedEvent;
 import io.quarkus.tls.TlsConfiguration;
 import io.quarkus.tls.TlsConfigurationRegistry;
+import io.smallrye.context.api.ManagedExecutorConfig;
+import io.smallrye.context.api.NamedInstance;
 import io.vertx.core.Future;
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
@@ -75,8 +78,9 @@ public class KuboClient {
     private final Optional<String> bearerToken;
 
     @Inject
-    KuboClient(IpfsRuntimeConfig config, ManagedExecutor executor, Vertx vertx, TlsConfigurationRegistry tlsRegistry,
-            KuboMetrics metrics) {
+    KuboClient(IpfsRuntimeConfig config,
+            @ManagedExecutorConfig(cleared = ThreadContext.TRANSACTION) @NamedInstance(IpfsExecutors.NAME) ManagedExecutor executor,
+            Vertx vertx, TlsConfigurationRegistry tlsRegistry, KuboMetrics metrics) {
         this.vertx = vertx;
         this.executor = executor;
         this.metrics = metrics;

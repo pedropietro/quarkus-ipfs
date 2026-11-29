@@ -15,9 +15,12 @@ import java.util.concurrent.RejectedExecutionException;
 import jakarta.inject.Inject;
 
 import org.eclipse.microprofile.context.ManagedExecutor;
+import org.eclipse.microprofile.context.ThreadContext;
 
 import io.ipfs.cid.Cid;
 import io.quarkiverse.ipfs.runtime.UnixFs.FileLink;
+import io.smallrye.context.api.ManagedExecutorConfig;
+import io.smallrye.context.api.NamedInstance;
 
 /** File and directory operations over raw and UnixFS DAG-PB blocks. */
 public class DagService {
@@ -29,6 +32,8 @@ public class DagService {
     BlockService blockService;
 
     @Inject
+    @ManagedExecutorConfig(cleared = ThreadContext.TRANSACTION)
+    @NamedInstance(IpfsExecutors.NAME)
     ManagedExecutor executor;
 
     /**

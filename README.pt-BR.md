@@ -107,7 +107,7 @@ cid=$(curl -fsS -H 'Content-Type: application/octet-stream' \
 curl -fsS "http://localhost:8080/blocks/$cid"
 ```
 
-A resposta é `hello ipfs`. O armazenamento padrão `RAM` dura enquanto a aplicação estiver em execução. Para persistir blocos, configure `quarkus.ipfs.storage-type=FILE` e indique em `quarkus.ipfs.storage-path` um diretório dedicado em que a aplicação tenha permissão de escrita. [Configuração de armazenamento, Dev Services e rede](docs/modules/ROOT/pages/index.adoc)
+A resposta é `hello ipfs`. O armazenamento padrão `RAM` dura enquanto a aplicação estiver em execução. As chamadas de bloco, DAG, IPNS e Kubo usam um executor gerenciado que não transporta a transação JTA do chamador, então aguardá-las dentro de `@Transactional` não move essa transação para uma thread de trabalho. O trabalho IPFS em si não faz parte da transação. Para persistir blocos, configure `quarkus.ipfs.storage-type=FILE` e indique em `quarkus.ipfs.storage-path` um diretório dedicado em que a aplicação tenha permissão de escrita. [Configuração de armazenamento, Dev Services e rede](docs/modules/ROOT/pages/index.adoc)
 
 ## Instalação a partir do código-fonte
 

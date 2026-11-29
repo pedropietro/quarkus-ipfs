@@ -30,6 +30,9 @@ The extension reads raw files and DAG-PB UnixFS files, including inline data and
 Use `writeFile(cid, output)` to write the file to an `OutputStream` in block order and obtain the byte count from the returned future.
 Keep the stream open until the future completes and close or flush it in the caller.
 If reading or writing fails, the destination may already contain part of the file.
+Block, DAG, IPNS, and Kubo work runs on a managed executor that does not carry the caller's JTA transaction.
+Joining those futures inside `@Transactional` leaves the caller's transaction on its own thread.
+The IPFS operations are not enlisted in that transaction.
 With FILE storage, the application can read files larger than the heap without retaining the whole payload in memory.
 Keep the blocks for existing CIDs. The extension recognizes the multiblock file layout produced by versions through 0.2.0 and reads the names and linked CIDs in directories written by those versions.
 The legacy file format remains readable by Quarkus IPFS. For a standard UnixFS file CID, import the file again and use the new CID.

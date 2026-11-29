@@ -107,7 +107,7 @@ cid=$(curl -fsS -H 'Content-Type: application/octet-stream' \
 curl -fsS "http://localhost:8080/blocks/$cid"
 ```
 
-The response is `hello ipfs`. The default `RAM` store lives for one application run. To persist blocks, set `quarkus.ipfs.storage-type=FILE` and `quarkus.ipfs.storage-path` to a dedicated directory that the application can write to. [Storage, Dev Services, and network configuration](docs/modules/ROOT/pages/index.adoc)
+The response is `hello ipfs`. The default `RAM` store lives for one application run. Block, DAG, IPNS, and Kubo calls use a managed executor that does not carry the caller's JTA transaction, so joining them inside `@Transactional` does not move that transaction onto a worker thread. The IPFS work itself is not part of the transaction. To persist blocks, set `quarkus.ipfs.storage-type=FILE` and `quarkus.ipfs.storage-path` to a dedicated directory that the application can write to. [Storage, Dev Services, and network configuration](docs/modules/ROOT/pages/index.adoc)
 
 ## Install from a source checkout
 
