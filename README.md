@@ -173,7 +173,7 @@ For authenticated Kubo RPC, grant the configured bearer token access to `/api/v0
 
 ### Import a UnixFS file through Kubo
 
-Call `KuboClient.addFile(input, pin)` to upload a file as a stream and receive its root CID. The client asks Kubo for the same UnixFS layout as the embedded node: CIDv1, SHA-256, 256 KiB chunks, raw leaves, a balanced DAG, and at most 174 links per file node. For the same bytes, that CID matches `DagService.addFile`. Set `pin` to choose whether Kubo should retain the file during garbage collection. The caller closes the input stream. Grant the bearer token access to `/api/v0/add` for uploads. Both file operations report an error if Kubo sends an `X-Stream-Error` trailer.
+Call `KuboClient.addFile(input, pin)` to upload a file as a stream and receive its root CID. The client asks Kubo for the same UnixFS layout as the embedded node: CIDv1, SHA-256, 256 KiB chunks, raw leaves, a balanced DAG, and at most 174 links per file node. For the same bytes, that CID matches `DagService.addFile(InputStream)`. That method addresses the bytes alone. `addFile(String, InputStream)` is deprecated and ignores the name so existing callers keep the same CID. Link the CID from `makeDirectory` when the file needs a name. Set `pin` to choose whether Kubo should retain the file during garbage collection. The caller closes the input stream. Grant the bearer token access to `/api/v0/add` for uploads. Both file operations report an error if Kubo sends an `X-Stream-Error` trailer.
 
 ```java
 try (var input = Files.newInputStream(source)) {

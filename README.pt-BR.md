@@ -173,7 +173,7 @@ Para usar os RPCs autenticados do Kubo, dê ao token bearer acesso a `/api/v0/ca
 
 ### Importação de arquivo UnixFS pelo Kubo
 
-Chame `KuboClient.addFile(input, pin)` para enviar um arquivo em streaming e obter seu CID raiz. O cliente pede ao Kubo o mesmo leiaute UnixFS do nó embutido: CIDv1, SHA-256, blocos de 256 KiB, folhas brutas, um DAG balanceado e no máximo 174 ligações por nó de arquivo. Para os mesmos bytes, esse CID coincide com `DagService.addFile`. Use `pin` para escolher se o Kubo deve conservar o arquivo durante a coleta de lixo. Feche o fluxo de entrada na aplicação. Dê ao token bearer acesso a `/api/v0/add` para uploads. As duas operações de arquivo sinalizam erro se o Kubo enviar o trailer HTTP `X-Stream-Error`.
+Chame `KuboClient.addFile(input, pin)` para enviar um arquivo em streaming e obter seu CID raiz. O cliente pede ao Kubo o mesmo leiaute UnixFS do nó embutido: CIDv1, SHA-256, blocos de 256 KiB, folhas brutas, um DAG balanceado e no máximo 174 ligações por nó de arquivo. Para os mesmos bytes, esse CID coincide com `DagService.addFile(InputStream)`. Esse método endereça só os bytes. `addFile(String, InputStream)` está obsoleto e ignora o nome, então chamadas existentes conservam o mesmo CID. Ligue o CID com `makeDirectory` quando o arquivo precisar de um nome. Use `pin` para escolher se o Kubo deve conservar o arquivo durante a coleta de lixo. Feche o fluxo de entrada na aplicação. Dê ao token bearer acesso a `/api/v0/add` para uploads. As duas operações de arquivo sinalizam erro se o Kubo enviar o trailer HTTP `X-Stream-Error`.
 
 ```java
 try (var input = Files.newInputStream(source)) {

@@ -356,7 +356,7 @@ public class KuboClient {
      * Import one UnixFS file through Kubo's {@code add} RPC and return its root CID as a string.
      * The request uses the embedded importer's layout: CIDv1, SHA-256, 256 KiB chunks, raw leaves,
      * a balanced DAG, and at most {@link DagService#MAX_FILE_LINKS} links per file node.
-     * The same bytes therefore receive the same root CID from {@link DagService#addFile(String, java.io.InputStream)}.
+     * The same bytes therefore receive the same root CID from {@link DagService#addFile(java.io.InputStream)}.
      * Set {@code pin} to ask Kubo to retain the imported file during garbage collection.
      * The caller owns the source and must keep it open while the transfer reads it.
      * The configured timeout covers the entire upload and response. On timeout or cancellation, a source read

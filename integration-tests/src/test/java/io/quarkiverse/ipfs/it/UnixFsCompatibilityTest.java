@@ -98,17 +98,17 @@ class UnixFsCompatibilityTest {
 
     @Test
     void keepsFlatCidsThroughTheLimitAndWritesNestedNodesAboveIt() throws IOException {
-        String below = dag.addFile("zeros", zeroChunks(MAX_LINKS - 1)).join();
-        String at = dag.addFile("zeros", zeroChunks(MAX_LINKS)).join();
+        String below = dag.addFile(zeroChunks(MAX_LINKS - 1)).join();
+        String at = dag.addFile(zeroChunks(MAX_LINKS)).join();
         // CIDs from Kubo 0.43 / boxo 0.43 balanced import: CIDv1, sha2-256, 256 KiB raw leaves, 174 links.
         assertEquals("bafybeig4dgyoh7j7gquh4avgzrodgqgxksijhnmdsaahsyribrb56mslje", below);
         assertEquals("bafybeibxsa3ioclowpaq7b6gxl65gzqneopfr3fnhedak6sqr4bjz5lnyq", at);
         assertEquals(MAX_LINKS - 1, links(blocks.get(below).join()).size());
         assertEquals(MAX_LINKS, links(blocks.get(at).join()).size());
 
-        String nested = dag.addFile("zeros", zeroChunks(MAX_LINKS + 1)).join();
+        String nested = dag.addFile(zeroChunks(MAX_LINKS + 1)).join();
         assertEquals("bafybeigfps5vzivfspwgm3uwsfyl5s6bn3ysh7uqidgauxgopw4yi66lse", nested);
-        assertEquals(nested, dag.addFile("zeros", zeroChunks(MAX_LINKS + 1)).join());
+        assertEquals(nested, dag.addFile(zeroChunks(MAX_LINKS + 1)).join());
         assertNotEquals(OLD_FLAT_CID, nested);
         var rootLinks = links(blocks.get(nested).join());
         assertEquals(2, rootLinks.size());
@@ -165,13 +165,25 @@ class UnixFsCompatibilityTest {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
+    void fileNameIsNotPartOfTheContentCid() {
+        byte[] bytes = UnixFsResourceTest.contents(64);
+        byte[] wide = UnixFsResourceTest.contents(CHUNK_SIZE + 10);
+        String unnamed = dag.addFile(new ByteArrayInputStream(bytes)).join();
+        assertEquals(unnamed, dag.addFile("payload.bin", new ByteArrayInputStream(bytes)).join());
+        assertEquals(unnamed, dag.addFile("outro nome.txt", new ByteArrayInputStream(bytes)).join());
+        assertEquals(dag.addFile(new ByteArrayInputStream(wide)).join(),
+                dag.addFile("wide.bin", new ByteArrayInputStream(wide)).join());
+    }
+
+    @Test
     void matchesKuboForOneChunkAndForAFileAboveTheChunkSize() {
-        String raw = dag.addFile("raw", new ByteArrayInputStream(UnixFsResourceTest.contents(CHUNK_SIZE))).join();
+        String raw = dag.addFile(new ByteArrayInputStream(UnixFsResourceTest.contents(CHUNK_SIZE))).join();
         assertEquals("bafkreibruh455iawsviqslif5c7uurdcfdemh22mtnytyzvnzn75kpejxy", raw);
         assertEquals(Cid.Codec.Raw, Cid.decode(raw).codec);
 
         byte[] over = UnixFsResourceTest.contents(CHUNK_SIZE + 123);
-        String cid = dag.addFile("wide.bin", new ByteArrayInputStream(over)).join();
+        String cid = dag.addFile(new ByteArrayInputStream(over)).join();
         assertEquals("bafybeigfexozv7b4huz4kv2dp5ma4ew3wty6h3fgu3savgtsz2dxmvuwum", cid);
         assertEquals(Cid.Codec.DagProtobuf, Cid.decode(cid).codec);
         assertArrayEquals(over, dag.getFile(cid).join());
@@ -190,7 +202,7 @@ class UnixFsCompatibilityTest {
     @Test
     void preservesWriteFailureAndLeavesStreamOpen() {
         byte[] bytes = UnixFsResourceTest.contents(CHUNK_SIZE + 123);
-        String cid = dag.addFile("test.bin", new ByteArrayInputStream(bytes)).join();
+        String cid = dag.addFile(new ByteArrayInputStream(bytes)).join();
         var written = new ByteArrayOutputStream();
         var diskFull = new IOException("disk full");
         var output = new OutputStream() {
