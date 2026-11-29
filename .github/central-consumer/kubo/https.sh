@@ -46,7 +46,7 @@ verify_https() {
             if [[ "$reactor" == true ]]; then
                 source "$fixture/kubo/response-diagnostic.sh"
                 verify_response_diagnostics "$certificates"
-                verify_rotation_round "$certificates" "$work/rotation-control" control
+                verify_rotation "$certificates" control
             fi
             verify_rotation "$certificates"
         fi
