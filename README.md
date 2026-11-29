@@ -17,6 +17,14 @@
 
 Quarkus IPFS embeds a Peergos Nabu node in a Quarkus application. Inject CDI services to store and retrieve blocks by CID, manage peers, and work with DAGs and IPNS. The extension is experimental.
 
+## 0.12.0
+
+- Multi-block UnixFS files use the Kubo 0.43 DAG-PB encoding, including an empty link name. The same bytes get the same root CID from `DagService.addFile(InputStream)` and `KuboClient.addFile`. A file of at most one chunk stays a raw block, and its CID is unchanged. Re-importing a multi-block file stored by 0.11.0 or earlier can yield a new root CID. Existing blocks remain readable.
+- `DagService.addFile(String, InputStream)` is deprecated and ignores the name, so the content CID stays address-only. Link that CID from `makeDirectory` when the file needs a name.
+- Block, DAG, IPNS, and Kubo work runs on a managed executor that does not carry the caller's JTA transaction. Joining those futures inside `@Transactional` leaves the caller's transaction on its own thread.
+- `KuboClient.writeFile` keeps reading a Kubo `cat` until 8 MiB is buffered. An HTTPS proxy that finishes a transfer of that size and closes the socket no longer drops the unread tail. A close after every advertised byte has been written still succeeds. A larger unread remainder can still be lost if the caller is slower than that buffer and the peer closes.
+- Pushing `v0.12.0` does not publish to Maven Central. After the tag is on `main`, run **Publish to Maven Central** manually from `main` with `release_tag` set to `v0.12.0` and `deployment_id` empty. That run checks out the tag, runs Build, then signs and uploads.
+
 ## Embedded node architecture
 
 This diagram follows the embedded Nabu node through Quarkus build and startup. [Original implementation plan](docs/designs/quarkus-ipfs.md#arquitetura-e-contratos)
@@ -45,7 +53,7 @@ Add this dependency under `<dependencies>` in your application's `pom.xml`.
 <dependency>
     <groupId>io.github.pedropietro</groupId>
     <artifactId>quarkus-ipfs</artifactId>
-    <version>0.11.0</version>
+    <version>0.12.0</version>
 </dependency>
 ```
 
@@ -161,7 +169,7 @@ bash integration-tests/src/test/scripts/kubo-ci.sh native integration-tests/targ
 
 ### Stream a UnixFS file from Kubo
 
-With the optional CDI `KuboClient` enabled, use `writeFile(cid, output)` to stream a UnixFS file to a caller-owned `OutputStream`. Wait for the returned future before closing the stream. It completes with the number of bytes written. Timeout, cancellation or I/O failure can leave partial output. The client releases the HTTP response on timeout or cancellation. A destination write already in progress can finish after the returned future fails if the destination does not respond to interruption.
+With the optional CDI `KuboClient` enabled, use `writeFile(cid, output)` to stream a UnixFS file to a caller-owned `OutputStream`. Wait for the returned future before closing the stream. It completes with the number of bytes written. Timeout, cancellation or I/O failure can leave partial output. The client releases the HTTP response on timeout or cancellation. A destination write already in progress can finish after the returned future fails if the destination does not respond to interruption. A socket close after every advertised byte has been written still completes successfully. A slow caller keeps the socket reading until 8 MiB is buffered; a larger unread remainder can still be lost if the peer closes while the socket is paused.
 
 ```java
 try (var output = Files.newOutputStream(destination)) {
@@ -198,7 +206,7 @@ It checks publication and resolution in both directions, including a V2-only rec
 
 ```sh
 bash integration-tests/src/test/scripts/kubo-ipns.sh jvm integration-tests/target/quarkus-app
-bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.11.0-runner
+bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.12.0-runner
 ```
 
 ### Verify UnixFS with Kubo

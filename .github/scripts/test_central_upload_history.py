@@ -92,9 +92,23 @@ class CentralUploadHistoryTest(unittest.TestCase):
         self.assertIn("Could not verify", self.errors.getvalue())
 
     def test_manual_resume_does_not_use_upload_authorization(self):
-        with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch"}):
+        with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch"}, clear=False):
+            os.environ.pop("RELEASE_TAG", None)
             self.assertEqual(1, main())
         self.history.assert_not_called()
+
+    def test_manual_publish_can_upload_when_history_is_clean(self):
+        run = run_entry(event="workflow_dispatch", display_title=f"Publish {TAG}", head_branch="main")
+        with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch", "RELEASE_TAG": TAG}):
+            self.assertEqual(0, self.authorize([run]))
+
+    def test_previous_manual_upload_blocks_another_upload(self):
+        runs = [
+            run_entry(event="workflow_dispatch", display_title=f"Publish {TAG}", head_branch="main"),
+            run_entry(OLDER, event="workflow_dispatch", display_title=f"Publish {TAG}", head_branch="main"),
+        ]
+        with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch", "RELEASE_TAG": TAG}):
+            self.assertEqual(1, self.authorize(runs, [publish_job("success", "success")]))
 
 
 class GitHubListTest(unittest.TestCase):

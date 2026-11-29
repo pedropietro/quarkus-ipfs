@@ -17,6 +17,14 @@
 
 Quarkus IPFS incorpora um nó Peergos Nabu em uma aplicação Quarkus. Injete serviços via CDI para armazenar e recuperar blocos por CID, gerenciar conexões com outros nós e trabalhar com DAGs e IPNS. A extensão é experimental.
 
+## 0.12.0
+
+- Arquivos UnixFS com mais de um bloco usam a codificação DAG-PB do Kubo 0.43, inclusive o nome vazio da ligação. Os mesmos bytes recebem o mesmo CID raiz de `DagService.addFile(InputStream)` e de `KuboClient.addFile`. Um arquivo de no máximo um bloco continua sendo um bloco raw, e o CID não muda. Reimportar um arquivo de vários blocos gravado pela 0.11.0 ou anterior pode produzir um CID raiz novo. Os blocos já gravados continuam legíveis.
+- `DagService.addFile(String, InputStream)` está obsoleto e ignora o nome, então o CID de conteúdo continua endereçando só os bytes. Ligue esse CID com `makeDirectory` quando o arquivo precisar de um nome.
+- O trabalho de bloco, DAG, IPNS e Kubo roda em um executor gerenciado que não transporta a transação JTA do chamador. Aguardar esses futuros dentro de `@Transactional` deixa a transação do chamador na thread original.
+- `KuboClient.writeFile` continua lendo um `cat` do Kubo até acumular 8 MiB. Um proxy HTTPS que termina uma transferência desse tamanho e fecha o soquete não descarta mais o restante ainda não lido. Um fechamento depois de todos os bytes anunciados ainda conclui com sucesso. Um restante maior pode se perder se o chamador for mais lento que esse buffer e o par fechar a conexão.
+- Enviar a tag `v0.12.0` não publica no Maven Central. Com a tag em `main`, execute **Publish to Maven Central** manualmente a partir de `main`, com `release_tag` igual a `v0.12.0` e `deployment_id` vazio. Essa execução faz checkout da tag, roda o Build e depois assina e envia os artefatos.
+
 ## Arquitetura do nó embutido
 
 O diagrama mostra como o nó Nabu embutido é configurado no build e inicializado pelo Quarkus. [Plano original de implementação](docs/designs/quarkus-ipfs.md#arquitetura-e-contratos)
@@ -45,7 +53,7 @@ Adicione esta dependência à seção `<dependencies>` do `pom.xml` da aplicaç�
 <dependency>
     <groupId>io.github.pedropietro</groupId>
     <artifactId>quarkus-ipfs</artifactId>
-    <version>0.11.0</version>
+    <version>0.12.0</version>
 </dependency>
 ```
 
@@ -161,7 +169,7 @@ bash integration-tests/src/test/scripts/kubo-ci.sh native integration-tests/targ
 
 ### Leitura de arquivo UnixFS em streaming pelo Kubo
 
-Com o bean CDI opcional `KuboClient` habilitado, use `writeFile(cid, output)` para ler um arquivo UnixFS em streaming. A aplicação gerencia o `OutputStream` e aguarda o futuro antes de fechá-lo. O futuro retorna o número de bytes gravados. Prazo excedido, cancelamento ou erro de E/S podem deixar uma saída parcial. O cliente libera a resposta HTTP ao atingir o prazo ou ao cancelar a operação. Uma escrita em curso em um destino que ignora interrupções pode terminar após a falha do futuro.
+Com o bean CDI opcional `KuboClient` habilitado, use `writeFile(cid, output)` para ler um arquivo UnixFS em streaming. A aplicação gerencia o `OutputStream` e aguarda o futuro antes de fechá-lo. O futuro retorna o número de bytes gravados. Prazo excedido, cancelamento ou erro de E/S podem deixar uma saída parcial. O cliente libera a resposta HTTP ao atingir o prazo ou ao cancelar a operação. Uma escrita em curso em um destino que ignora interrupções pode terminar após a falha do futuro. Um fechamento do soquete depois de todos os bytes anunciados ainda conclui com sucesso. Um chamador lento mantém a leitura até 8 MiB em buffer; um restante maior pode se perder se o par fechar a conexão enquanto o soquete está pausado.
 
 ```java
 try (var output = Files.newOutputStream(destination)) {
@@ -196,7 +204,7 @@ Execute o script com o JAR empacotado ou com o executável nativo para Linux. El
 
 ```sh
 bash integration-tests/src/test/scripts/kubo-ipns.sh jvm integration-tests/target/quarkus-app
-bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.11.0-runner
+bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.12.0-runner
 ```
 
 ### Teste de UnixFS com Kubo

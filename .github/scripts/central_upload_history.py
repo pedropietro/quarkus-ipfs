@@ -1,11 +1,10 @@
-"""Authorize a tag-triggered upload from GitHub Actions run history."""
+"""Authorize a manual release upload from GitHub Actions run history."""
 
 import json
 import os
 import re
 import subprocess
 import sys
-from urllib.parse import urlencode
 
 
 WORKFLOW = "publish-central.yml"
@@ -41,18 +40,28 @@ def upload_was_skipped(jobs):
     return len(steps) == 1 and steps[0]["status"] == "completed" and steps[0]["conclusion"] == "skipped"
 
 
+def is_release_run(run, tag):
+    if run.get("event") == "push" and run.get("head_branch") == tag:
+        return True
+    title = run.get("display_title") or run.get("name") or ""
+    return run.get("event") == "workflow_dispatch" and title == f"Publish {tag}"
+
+
 def check_upload(tag, commit, run_id, attempt):
-    query = urlencode({"branch": tag, "event": "push"})
-    runs = github_list(f"actions/workflows/{WORKFLOW}/runs?{query}", "workflow_runs")
+    runs = [run for run in github_list(f"actions/workflows/{WORKFLOW}/runs", "workflow_runs")
+            if is_release_run(run, tag)]
     matches = [run for run in runs if run["id"] == run_id]
     if len(matches) != 1 or matches[0]["run_attempt"] != attempt:
         raise UploadHistoryError("GitHub did not return the current workflow attempt.")
     current = matches[0]
     for run in runs:
-        if run["event"] != "push" or run["head_branch"] != tag:
+        if run["event"] == "push":
+            if run["head_branch"] != tag:
+                raise UploadHistoryError("GitHub returned an unrelated workflow run.")
+            if run["head_sha"] != commit:
+                raise UploadHistoryError("Another run used a different commit for this tag.")
+        elif run["event"] != "workflow_dispatch":
             raise UploadHistoryError("GitHub returned an unrelated workflow run.")
-        if run["head_sha"] != commit:
-            raise UploadHistoryError("Another run used a different commit for this tag.")
         if (run["run_number"] > current["run_number"] and run["run_attempt"] == 1
                 and run["status"] in {"queued", "pending", "requested", "waiting"}):
             # A later run has never executed and waits in the per-tag concurrency group.
@@ -70,9 +79,13 @@ def check_upload(tag, commit, run_id, attempt):
 
 def main():
     try:
-        if os.environ["GITHUB_EVENT_NAME"] != "push":
-            raise UploadHistoryError("Upload authorization is only used by the tag-triggered workflow.")
-        tag = os.environ["GITHUB_REF_NAME"]
+        event = os.environ["GITHUB_EVENT_NAME"]
+        if event == "push":
+            tag = os.environ["GITHUB_REF_NAME"]
+        elif event == "workflow_dispatch":
+            tag = os.environ["RELEASE_TAG"]
+        else:
+            raise UploadHistoryError("Upload authorization is only used by the publish workflow.")
         if not re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", tag):
             raise UploadHistoryError("Expected a release tag.")
         check_upload(tag, os.environ["RELEASE_COMMIT"], int(os.environ["GITHUB_RUN_ID"]),
