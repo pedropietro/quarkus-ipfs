@@ -169,7 +169,7 @@ bash integration-tests/src/test/scripts/kubo-ci.sh native integration-tests/targ
 
 ### Stream a UnixFS file from Kubo
 
-With the optional CDI `KuboClient` enabled, use `writeFile(cid, output)` to stream a UnixFS file to a caller-owned `OutputStream`. Wait for the returned future before closing the stream. It completes with the number of bytes written. Timeout, cancellation or I/O failure can leave partial output. The client releases the HTTP response on timeout or cancellation. A destination write already in progress can finish after the returned future fails if the destination does not respond to interruption. A socket close after every advertised byte has been written still completes successfully. A slow caller keeps the socket reading until 8 MiB is buffered; a larger unread remainder can still be lost if the peer closes while the socket is paused.
+With the optional CDI `KuboClient` enabled, use `writeFile(cid, output)` to stream a UnixFS file to a caller-owned `OutputStream`. Wait for the returned future before closing the stream. It completes with the number of bytes written. Timeout, cancellation or I/O failure can leave partial output. The client releases the HTTP response on timeout or cancellation. A destination write already in progress can finish after the returned future fails if the destination does not respond to interruption. The client copies the body in 16 KiB blocks. The future succeeds only after a valid HTTP end, the advertised number of bytes and a trailer check.
 
 ```java
 try (var output = Files.newOutputStream(destination)) {

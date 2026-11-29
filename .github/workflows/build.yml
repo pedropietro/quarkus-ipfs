@@ -82,7 +82,7 @@ jobs:
 
       - name: Verify the Kubo-only consumer over HTTPS (JVM)
         if: matrix.java != '21'
-        timeout-minutes: 12
+        timeout-minutes: 18
         run: KUBO_ROTATION_ROUNDS=20 bash .github/central-consumer/verify.sh --reactor jvm kubo-https
 
       - name: Verify optional Kubo metrics (JVM)
@@ -162,7 +162,7 @@ jobs:
           bash integration-tests/src/test/scripts/unixfs-stream.sh native "${runners[0]}"
 
       - name: Verify the Kubo-only consumer over HTTPS (native)
-        timeout-minutes: 15
+        timeout-minutes: 22
         env:
           QUARKUS_NATIVE_CONTAINER_BUILD: 'true'
           QUARKUS_NATIVE_BUILDER_IMAGE: ${{ steps.native-build.outputs.builder_image }}

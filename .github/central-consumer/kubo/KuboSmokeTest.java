@@ -53,6 +53,13 @@ public class KuboSmokeTest implements QuarkusApplication {
     @Inject
     Instance<DirectoryPolicyCheck> directoryPolicy;
 
+    @Inject
+    Instance<ResponseDiagnostic> responseDiagnostic;
+
+    interface ResponseDiagnostic {
+        void verify() throws Exception;
+    }
+
     interface DirectoryPolicyCheck {
         void verify() throws Exception;
     }
@@ -80,6 +87,10 @@ public class KuboSmokeTest implements QuarkusApplication {
             }
             if (scenario != null && scenario.startsWith("directory")) {
                 directories.get().verify(scenario);
+                return 0;
+            }
+            if ("response-diagnostic".equals(scenario)) {
+                responseDiagnostic.get().verify();
                 return 0;
             }
             if ("rotation".equals(scenario)) {
