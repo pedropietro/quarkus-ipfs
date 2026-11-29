@@ -42,6 +42,7 @@ class KuboCaRotationCheck {
     void verify() throws Exception {
         boolean automatic = "true".equals(System.getenv("KUBO_TEST_AUTO_ROTATION"));
         boolean control = "control".equals(System.getenv("KUBO_TEST_ROTATION_VARIANT"));
+        String trust = control ? "unchanged" : "rotated";
         byte[] smallFile = { 'I', 'P', 'F', 'S', 0, (byte) 0xff, '\n' };
         String smallCid = verifyExchange(smallFile);
         byte[] payload = new byte[4 * 1024 * 1024];
@@ -108,27 +109,17 @@ class KuboCaRotationCheck {
                 resume.countDown();
             }
 
-            String trust = control ? "unchanged" : "rotated";
             uploadedCid = upload.get(20, TimeUnit.SECONDS);
-            try {
-                if (download.get(20, TimeUnit.SECONDS) != payload.length
-                        || !expectedDownloadHash.equals(sha256(downloaded.toByteArray()))) {
-                    throw new IllegalStateException("Kubo transfer corrupted the in-flight download");
-                }
-            } catch (ExecutionException failure) {
-                byte[] received = downloaded.toByteArray();
-                System.err.printf("Kubo proxy download failed ca=%s bytes=%d/%d sha256=%s expectedSha256=%s%n",
-                        trust, received.length, payload.length, sha256(received), expectedDownloadHash);
-                throw failure;
-            }
+            verifyDownload(download, downloaded, payload.length, expectedDownloadHash, trust, "paused-read");
+        }
+        if (cid.equals(uploadedCid)) {
+            throw new IllegalStateException("Kubo returned the same CID for different contents");
         }
         var uploaded = new ByteArrayOutputStream();
-        if (cid.equals(uploadedCid) || kubo.writeFile(uploadedCid, uploaded).get(20, TimeUnit.SECONDS) != uploadPayload.length
-                || !expectedUploadHash.equals(sha256(uploaded.toByteArray()))) {
-            throw new IllegalStateException("Kubo transfer corrupted the in-flight upload");
-        }
+        verifyDownload(kubo.writeFile(uploadedCid, uploaded), uploaded, uploadPayload.length, expectedUploadHash,
+                trust, "upload-readback");
         System.out.printf("Kubo with %s CA preserved the 4 MiB upload (SHA-256 %s) and download (SHA-256 %s).%n",
-                control ? "unchanged" : "rotated", expectedUploadHash, expectedDownloadHash);
+                trust, expectedUploadHash, expectedDownloadHash);
         if (control) {
             return;
         }
@@ -157,6 +148,21 @@ class KuboCaRotationCheck {
         updates.fire(new CertificateUpdatedEvent("other", tls));
         verifyExchange(payload);
         updates.fire(new CertificateUpdatedEvent("kubo", tls));
+    }
+
+    private static void verifyDownload(CompletableFuture<Long> download, ByteArrayOutputStream output,
+            int expectedSize, String expectedHash, String trust, String phase) throws Exception {
+        try {
+            long written = download.get(20, TimeUnit.SECONDS);
+            if (written != expectedSize || !expectedHash.equals(sha256(output.toByteArray()))) {
+                throw new IllegalStateException("Kubo returned incorrect bytes during " + phase);
+            }
+        } catch (ExecutionException failure) {
+            byte[] received = output.toByteArray();
+            System.err.printf("Kubo proxy download failed ca=%s phase=%s bytes=%d/%d sha256=%s expectedSha256=%s%n",
+                    trust, phase, received.length, expectedSize, sha256(received), expectedHash);
+            throw failure;
+        }
     }
 
     private String verifyExchange(byte[] payload) throws Exception {
