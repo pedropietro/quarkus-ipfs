@@ -22,13 +22,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 import javax.net.ssl.SSLContext;
@@ -338,7 +339,8 @@ public class KuboClient {
      * On timeout or cancellation, the client releases the HTTP response and interrupts the transfer. A destination
      * write already in progress can finish after the future completes if the destination does not respond to interruption.
      * I/O errors, incomplete responses and Kubo stream errors fail with {@link UncheckedIOException}.
-     * A socket close after every advertised byte has been written still completes successfully.
+     * A proxy that finishes the body and closes the socket still completes successfully, including when the caller
+     * is slow to read. The response is drained into a bounded buffer so that close does not discard unread bytes.
      */
     public CompletableFuture<Long> writeFile(String cidString, OutputStream output) {
         return metrics.record(KuboMetrics.Operation.CAT, metrics.start(), streamFile(cidString, output));
@@ -579,25 +581,35 @@ public class KuboClient {
         return written;
     }
 
-    /** Use a bounded read window while the caller's I/O runs on a worker. */
+    /**
+     * Drain the socket into a bounded buffer while the caller reads on a worker.
+     * A small fetch window lets a peer that finishes and closes (nginx {@code keepalive_timeout 0} during the
+     * HTTPS CA rotation) discard the tail still sitting in the TLS stack. The budget covers the rotation
+     * fixture's 4 MiB transfer without pausing the socket, and caps memory for larger streams.
+     */
     private static final class StreamResponse {
-        private static final int READ_WINDOW = 16;
+        private static final int BUFFER_BUDGET = 8 * 1024 * 1024;
 
         private record Part(Buffer buffer, Throwable failure) {
         }
 
         private final HttpClientResponse http;
-        private final ArrayBlockingQueue<Part> incoming = new ArrayBlockingQueue<>(READ_WINDOW + 1);
+        private final LinkedBlockingQueue<Part> incoming = new LinkedBlockingQueue<>();
         private final AtomicBoolean finished = new AtomicBoolean();
+        private final AtomicInteger buffered = new AtomicInteger();
 
         private StreamResponse(HttpClientResponse http) {
             this.http = http;
             http.pause();
-            http.handler(buffer -> incoming.add(new Part(buffer, null)));
+            http.handler(buffer -> {
+                incoming.add(new Part(buffer, null));
+                if (buffered.addAndGet(buffer.length()) > BUFFER_BUDGET) {
+                    http.pause();
+                }
+            });
             http.exceptionHandler(error -> finish(error));
             http.endHandler(ignored -> finish(null));
-            // Allow HTTP framing to advance while the worker consumes an already delivered buffer.
-            http.fetch(READ_WINDOW);
+            http.resume();
         }
 
         private void finish(Throwable error) {
@@ -611,8 +623,8 @@ public class KuboClient {
             if (part.failure() != null) {
                 throw new IOException("Kubo response ended prematurely", part.failure());
             }
-            if (part.buffer() != null && !finished.get()) {
-                http.fetch(1);
+            if (part.buffer() != null && buffered.addAndGet(-part.buffer().length()) <= BUFFER_BUDGET / 2) {
+                http.resume();
             }
             return part.buffer();
         }
