@@ -108,10 +108,18 @@ class KuboCaRotationCheck {
                 resume.countDown();
             }
 
+            String trust = control ? "unchanged" : "rotated";
             uploadedCid = upload.get(20, TimeUnit.SECONDS);
-            if (download.get(20, TimeUnit.SECONDS) != payload.length
-                    || !expectedDownloadHash.equals(sha256(downloaded.toByteArray()))) {
-                throw new IllegalStateException("Kubo transfer corrupted the in-flight download");
+            try {
+                if (download.get(20, TimeUnit.SECONDS) != payload.length
+                        || !expectedDownloadHash.equals(sha256(downloaded.toByteArray()))) {
+                    throw new IllegalStateException("Kubo transfer corrupted the in-flight download");
+                }
+            } catch (ExecutionException failure) {
+                byte[] received = downloaded.toByteArray();
+                System.err.printf("Kubo proxy download failed ca=%s bytes=%d/%d sha256=%s expectedSha256=%s%n",
+                        trust, received.length, payload.length, sha256(received), expectedDownloadHash);
+                throw failure;
             }
         }
         var uploaded = new ByteArrayOutputStream();
