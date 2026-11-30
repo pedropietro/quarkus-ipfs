@@ -5,6 +5,9 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.io.OutputStream;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.HexFormat;
 
@@ -47,6 +50,34 @@ public class UnixFsResourceTest {
         given().get("/unixfs/directory/{cid}", directory).then().statusCode(200).body(is("z.bin\na.bin"));
         given().get("/unixfs/directory/{cid}/entries", directory).then().statusCode(200)
                 .body(is(first + " z.bin\n" + last + " a.bin"));
+    }
+
+    @Test
+    public void streamsMultiblockFilesByTheirV011AndV06Cids() throws Exception {
+        byte[] chunk = new byte[256 * 1024];
+        assertEquals("bafkreiekhhjkxu4ztk3tyng3er3ijhg56mb44oe3gwbgquhzu4afrg2ksa", addFile(chunk));
+
+        // Before v0.12, file links omitted the empty Name field written by Kubo.
+        assertLegacyStream("bafybeidcuqzhzafhc3ejmmhtu4faxgdl5gmpnf4clymx7ubo7av7d3qxqu",
+                UnixFsCompatibilityTest.ZERO_CHUNK_LINK.repeat(2) + "0a0e0802188080202080801020808010", chunk, 2);
+        // v0.6 used a flat root even when it had more links than the current writer permits.
+        assertLegacyStream(UnixFsCompatibilityTest.OLD_FLAT_CID,
+                UnixFsCompatibilityTest.ZERO_CHUNK_LINK.repeat(175) + "0ac3050802188080f015" + "20808010".repeat(175),
+                chunk, 175);
+    }
+
+    private static void assertLegacyStream(String cid, String block, byte[] chunk, int chunks) throws Exception {
+        putLegacyBlock(cid, block);
+        var expected = MessageDigest.getInstance("SHA-256");
+        for (int index = 0; index < chunks; index++) {
+            expected.update(chunk);
+        }
+        var actual = MessageDigest.getInstance("SHA-256");
+        try (var input = new DigestInputStream(
+                given().get("/unixfs/file/{cid}/stream", cid).then().statusCode(200).extract().asInputStream(), actual)) {
+            assertEquals((long) chunk.length * chunks, input.transferTo(OutputStream.nullOutputStream()));
+        }
+        assertArrayEquals(expected.digest(), actual.digest());
     }
 
     private static void putLegacyBlock(String cid, String block) {
