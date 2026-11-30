@@ -453,7 +453,18 @@ public class KuboClient {
                     .setMethod(HttpMethod.POST).setFollowRedirects(false);
             bearerToken.ifPresent(token -> options.addHeader("Authorization", "Bearer " + token));
             var opened = new CompletableFuture<HttpClientRequest>();
-            Runnable cancel = () -> opened.thenAccept(HttpClientRequest::reset);
+            Runnable cancel = () -> opened.thenAccept(request -> {
+                if (!LOG.isDebugEnabled()) {
+                    request.reset();
+                    return;
+                }
+                long stream = request.streamId();
+                LOG.debugf("Kubo request reset requested (nanoTime=%d, stream=%d)", System.nanoTime(), stream);
+                request.reset().onComplete(outcome -> LOG.debugf(
+                        "Kubo request reset completed (nanoTime=%d, stream=%d, outcome=%s)",
+                        System.nanoTime(), stream,
+                        outcome.succeeded() ? "success" : outcome.cause().getClass().getSimpleName()));
+            });
             abortRequest = cancel;
             checkActive(result);
             var transport = acquireTransport();

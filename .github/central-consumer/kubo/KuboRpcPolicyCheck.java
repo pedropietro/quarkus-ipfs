@@ -12,9 +12,12 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Comparator;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -31,6 +34,7 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
     private static final String FILE_CID = "bafkreiaabc27q6hpnrclwsa5cnjgzv3uv6zbonq7avwsn6bm2ncdi5fbjq";
     private static final String DIRECTORY_CID = "bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354";
     private static final int WAIT_SECONDS = 3;
+    private static final int PAUSED_UPLOAD_ROUNDS = 20;
 
     private enum Rpc {
         ADD("add", "{\"Hash\":\"" + FILE_CID + "\"}", 4096),
@@ -65,8 +69,6 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
                     verifyResponse(server, peers, rpc, wire);
                 }
             }
-            verifyPausedUpload(server, peers, true);
-            verifyPausedUpload(server, peers, false);
         }
     }
 
@@ -159,9 +161,44 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
         }
     }
 
-    private void verifyPausedUpload(ServerSocket server, ExecutorService peers, boolean cancel) throws Exception {
-        var paused = new CountDownLatch(1);
-        var resume = new CountDownLatch(1);
+    private enum UploadEnd {
+        REJECT, CANCEL, REJECT_CONNECTION_CLOSE
+    }
+
+    @Override
+    public void verifyPausedUploads() throws Exception {
+        int failed = 0;
+        try (var server = new ServerSocket(19080, 4, InetAddress.getByName("127.0.0.1"));
+                var peers = Executors.newSingleThreadExecutor()) {
+            server.setSoTimeout(WAIT_SECONDS * 1000);
+            for (var end : UploadEnd.values()) {
+                int passed = 0;
+                for (int round = 1; round <= PAUSED_UPLOAD_ROUNDS; round++) {
+                    var trace = new UploadTrace();
+                    String outcome = "pass";
+                    try {
+                        verifyPausedUpload(server, peers, end, trace);
+                        passed++;
+                    } catch (Exception | AssertionError failure) {
+                        Throwable cause = failure instanceof ExecutionException ? failure.getCause() : failure;
+                        outcome = "fail (" + cause + ")";
+                    } finally {
+                        trace.print(end, round, outcome);
+                    }
+                }
+                System.out.printf("Kubo paused upload summary case=%s passed=%d/%d%n", end, passed, PAUSED_UPLOAD_ROUNDS);
+                failed += PAUSED_UPLOAD_ROUNDS - passed;
+            }
+        }
+        if (failed != 0) {
+            throw new AssertionError("Paused upload diagnostic found " + failed + " failed rounds");
+        }
+    }
+
+    private void verifyPausedUpload(ServerSocket server, ExecutorService peers, UploadEnd end, UploadTrace trace)
+            throws Exception {
+        var preambleSeen = new CountDownLatch(1);
+        var source = new PausedSource(trace);
         var peer = peers.submit(() -> {
             try (var socket = server.accept()) {
                 socket.setSoTimeout(WAIT_SECONDS * 1000);
@@ -170,34 +207,43 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
                 if (!readUploadChunk(input)) {
                     throw new AssertionError("Expected a multipart preamble");
                 }
-                await(paused);
-                if (!cancel) {
-                    write(socket.getOutputStream(), "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\n\r\n");
+                trace.mark("preamble-received");
+                preambleSeen.countDown();
+                await(source.paused);
+                if (end != UploadEnd.CANCEL) {
+                    String connection = end == UploadEnd.REJECT_CONNECTION_CLOSE ? "Connection: close\r\n" : "";
+                    trace.mark("http-413-writing");
+                    write(socket.getOutputStream(), "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\n"
+                            + connection + "\r\n");
+                    trace.mark("http-413-flushed");
                 }
-                expectClosed(input);
+                trace.mark("peer-awaiting-close");
+                try {
+                    if (input.read() != -1) {
+                        trace.mark("unexpected-upload-byte");
+                        throw new IOException("The peer received upload bytes after the preamble");
+                    }
+                    trace.mark("peer-eof");
+                } catch (SocketTimeoutException timeout) {
+                    trace.mark("peer-close-timeout");
+                    throw timeout;
+                } catch (SocketException reset) {
+                    trace.mark("peer-socket-error-" + reset.getClass().getSimpleName());
+                }
             }
             return null;
         });
-        var source = new InputStream() {
-            @Override
-            public int read() throws IOException {
-                paused.countDown();
-                try {
-                    await(resume);
-                } catch (InterruptedException failure) {
-                    Thread.currentThread().interrupt();
-                    throw new IOException("Upload interrupted", failure);
-                }
-                return -1;
-            }
-        };
+        trace.mark("upload-starting");
         var result = kubo.addFile(source, false);
         try {
-            await(paused);
-            if (cancel) {
-                if (!result.cancel(true)) {
+            await(preambleSeen);
+            await(source.paused);
+            if (end == UploadEnd.CANCEL) {
+                trace.mark("caller-cancel-requested");
+                if (!result.cancel(true) || !result.isCancelled()) {
                     throw new AssertionError("Could not cancel the paused upload");
                 }
+                trace.mark("caller-observed-cancellation");
             } else {
                 try {
                     result.get(WAIT_SECONDS, TimeUnit.SECONDS);
@@ -207,15 +253,74 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
                             || status.statusCode() != 413) {
                         throw failure;
                     }
+                    trace.mark("caller-observed-http-413");
                 }
             }
-            peer.get(WAIT_SECONDS, TimeUnit.SECONDS);
-            System.out.printf("Kubo add closed while the source was paused (%s).%n", cancel ? "cancel" : "HTTP 413");
+            // Allow the peer's own read timeout to surface before the collector gives up.
+            peer.get(WAIT_SECONDS + 2, TimeUnit.SECONDS);
         } finally {
-            resume.countDown();
+            trace.mark("source-release");
+            source.resume.countDown();
             result.cancel(true);
+            if (source.paused.getCount() == 0) {
+                await(source.exited);
+            }
         }
     }
+
+    private static final class PausedSource extends InputStream {
+        private final UploadTrace trace;
+        private final CountDownLatch paused = new CountDownLatch(1);
+        private final CountDownLatch resume = new CountDownLatch(1);
+        private final CountDownLatch exited = new CountDownLatch(1);
+
+        PausedSource(UploadTrace trace) {
+            this.trace = trace;
+        }
+
+        @Override
+        public int read() {
+            trace.mark("source-read-paused");
+            paused.countDown();
+            boolean interrupted = false;
+            try {
+                for (;;) {
+                    try {
+                        resume.await();
+                        return -1;
+                    } catch (InterruptedException failure) {
+                        interrupted = true;
+                        trace.mark("source-interrupted");
+                    }
+                }
+            } finally {
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                trace.mark("source-read-exited");
+                exited.countDown();
+            }
+        }
+    }
+
+    private record UploadEvent(long nanos, String name) {
+    }
+
+    private static final class UploadTrace {
+        private final ConcurrentLinkedQueue<UploadEvent> events = new ConcurrentLinkedQueue<>();
+
+        void mark(String name) {
+            events.add(new UploadEvent(System.nanoTime(), name));
+        }
+
+        void print(UploadEnd end, int round, String outcome) {
+            System.out.printf("Kubo paused upload case=%s round=%d outcome=%s events=%s%n", end, round, outcome,
+                    events.stream().sorted(Comparator.comparingLong(UploadEvent::nanos))
+                            .map(event -> event.name() + "@" + event.nanos())
+                            .toList());
+        }
+    }
+
 
     private static void readRequest(InputStream input, Rpc rpc) throws IOException {
         if (!line(input).startsWith("POST " + rpc.path)) {
