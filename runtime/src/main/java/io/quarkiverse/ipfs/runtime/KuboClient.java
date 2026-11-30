@@ -2,7 +2,6 @@ package io.quarkiverse.ipfs.runtime;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -25,11 +24,9 @@ import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 import javax.net.ssl.SSLContext;
@@ -63,6 +60,7 @@ import io.quarkus.tls.TlsConfigurationRegistry;
 import io.smallrye.context.api.ManagedExecutorConfig;
 import io.smallrye.context.api.NamedInstance;
 import io.vertx.core.Future;
+import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpClientOptions;
@@ -73,7 +71,7 @@ import io.vertx.core.http.RequestOptions;
 
 /** CDI client for reading raw blocks and transferring UnixFS files through a configured Kubo HTTP RPC server. */
 public class KuboClient {
-    private static final int MAX_ADD_RESPONSE_BYTES = 4096;
+    private static final int MAX_SMALL_RPC_RESPONSE_BYTES = 4096;
     private static final int MAX_DIRECTORY_RESPONSE_BYTES = 1024 * 1024;
     private static final Duration READINESS_TIMEOUT = Duration.ofSeconds(2);
     private static final Logger LOG = Logger.getLogger(KuboClient.class);
@@ -273,7 +271,8 @@ public class KuboClient {
         String stat = "files/stat?arg=" + URLEncoder.encode("/ipfs/" + cid, UTF_8) + "&enc=json";
         String ls = "ls?arg=" + URLEncoder.encode(cid.toString(), UTF_8) + "&size=false&resolve-type=false&enc=json";
         return transfer(exchange -> {
-            var metadata = exchange.request(stat, request -> directoryResponse(request, "files/stat", cid, 4096));
+            var metadata = exchange.request(stat,
+                    request -> directoryResponse(request, "files/stat", cid, MAX_SMALL_RPC_RESPONSE_BYTES));
             if (!"directory".equals(jsonString(metadata, "Type"))) {
                 throw new IllegalArgumentException("Expected a UnixFS directory");
             }
@@ -284,22 +283,28 @@ public class KuboClient {
 
     private static JsonObject directoryResponse(HttpClientRequest request, String operation, Cid cid, int limit)
             throws IOException, InterruptedException {
-        var reply = await(request.send().map(StreamResponse::new));
-        int status = reply.http.statusCode();
-        if (status != 200) {
-            if (status == 404 || status == 500
-                    && new String(reply.readPrefix(4096), UTF_8).contains("ipld: could not find " + cid)) {
+        // Install the response handler before sending the request so even an immediate reply is captured.
+        var response = request.response().map(http -> {
+            int status = http.statusCode();
+            var body = switch (status) {
+                case 200 -> readRpcResponse(http, operation, limit, false);
+                case 500 -> readRpcResponse(http, operation, MAX_SMALL_RPC_RESPONSE_BYTES, true);
+                default -> Future.succeededFuture(Buffer.buffer());
+            };
+            return new RpcResponse(status, body);
+        });
+        await(request.end());
+        var reply = await(response);
+        if (reply.status() != 200) {
+            if (reply.status() == 404 || reply.status() == 500
+                    && await(reply.body()).toString(UTF_8).contains("ipld: could not find " + cid)) {
                 throw new NoSuchElementException("IPFS directory not found: " + cid);
             }
-            throw new KuboRequestException(operation, status);
+            throw new KuboRequestException(operation, reply.status());
         }
-        byte[] data = reply.readPrefix(limit + 1);
-        if (data.length > limit) {
-            throw new IOException("Kubo " + operation + " response exceeded " + limit + " bytes");
-        }
-        reply.checkTrailer(operation);
+        var body = await(reply.body());
         try {
-            return JsonParser.parseString(new String(data, UTF_8)).getAsJsonObject();
+            return JsonParser.parseString(body.toString(UTF_8)).getAsJsonObject();
         } catch (RuntimeException failure) {
             throw new IOException("Invalid Kubo " + operation + " response", failure);
         }
@@ -448,16 +453,19 @@ public class KuboClient {
                     .setMethod(HttpMethod.POST).setFollowRedirects(false);
             bearerToken.ifPresent(token -> options.addHeader("Authorization", "Bearer " + token));
             var opened = new CompletableFuture<HttpClientRequest>();
-            abortRequest = () -> opened.thenAccept(HttpClientRequest::reset);
+            Runnable cancel = () -> opened.thenAccept(HttpClientRequest::reset);
+            abortRequest = cancel;
             checkActive(result);
             var transport = acquireTransport();
             try {
                 var request = await(transport.streams.request(options).onSuccess(opened::complete));
                 checkActive(result);
-                R value = action.run(request);
-                abortRequest = null;
-                return value;
+                return action.run(request);
+            } catch (IOException | InterruptedException | RuntimeException failure) {
+                cancel.run();
+                throw failure;
             } finally {
+                abortRequest = null;
                 releaseTransport(transport);
             }
         }
@@ -514,15 +522,20 @@ public class KuboClient {
                 + "Content-Type: application/octet-stream\r\n\r\n";
         request.setChunked(true).putHeader("Content-Type", "multipart/form-data; boundary=" + boundary);
         var ending = new AtomicBoolean();
-        var response = request.response().map(StreamResponse::new);
-        response.onSuccess(reply -> {
-            if (reply.http.statusCode() != 200) {
-                result.completeExceptionally(new KuboRequestException("add", reply.http.statusCode()));
-            } else if (!ending.get()) {
-                result.completeExceptionally(new UncheckedIOException(
-                        new IOException("Kubo add returned before reading the entire file")));
+        var response = request.response().compose(http -> {
+            if (http.statusCode() != 200) {
+                return Future.failedFuture(new KuboRequestException("add", http.statusCode()));
             }
+            if (!ending.get()) {
+                return Future.failedFuture(new IOException("Kubo add returned before reading the entire file"));
+            }
+            return readRpcResponse(http, "add", MAX_SMALL_RPC_RESPONSE_BYTES, false);
         });
+        response.onFailure(failure -> result.completeExceptionally(switch (failure) {
+            case KuboRequestException status -> status;
+            case IOException io -> new UncheckedIOException(io);
+            default -> new UncheckedIOException(new IOException("Kubo HTTP exchange failed", failure));
+        }));
         await(request.write(Buffer.buffer(preamble)));
         byte[] chunk = new byte[16 * 1024];
         for (;;) {
@@ -537,22 +550,19 @@ public class KuboClient {
         ending.set(true);
         await(request.end(Buffer.buffer("\r\n--" + boundary + "--\r\n")));
 
-        var reply = await(response);
-        if (reply.http.statusCode() != 200) {
-            throw new KuboRequestException("add", reply.http.statusCode());
-        }
-        byte[] data = reply.readPrefix(MAX_ADD_RESPONSE_BYTES + 1);
-        if (data.length > MAX_ADD_RESPONSE_BYTES) {
-            throw new IOException("Kubo add response exceeded " + MAX_ADD_RESPONSE_BYTES + " bytes");
-        }
-        reply.checkTrailer("add");
-        return addedCid(data);
+        return addedCid(await(response));
     }
 
     private static <T> T await(Future<T> future) throws IOException, InterruptedException {
         try {
             return future.toCompletionStage().toCompletableFuture().get();
         } catch (ExecutionException failure) {
+            if (failure.getCause() instanceof KuboRequestException status) {
+                throw status;
+            }
+            if (failure.getCause() instanceof IOException io) {
+                throw io;
+            }
             throw new IOException("Kubo HTTP exchange failed", failure.getCause());
         }
     }
@@ -563,9 +573,9 @@ public class KuboClient {
         }
     }
 
-    private static String addedCid(byte[] data) throws IOException {
+    private static String addedCid(Buffer data) throws IOException {
         try {
-            var reply = JsonParser.parseString(new String(data, UTF_8)).getAsJsonObject();
+            var reply = JsonParser.parseString(data.toString(UTF_8)).getAsJsonObject();
             var hash = reply.get("Hash");
             if (hash == null || !hash.isJsonPrimitive() || !hash.getAsJsonPrimitive().isString() || reply.has("Message")) {
                 throw new IOException("Kubo add response did not contain a file CID");
@@ -629,63 +639,37 @@ public class KuboClient {
         return written;
     }
 
-    /** Buffers HTTP responses for upload and directory requests while the caller reads on a worker. */
-    private static final class StreamResponse {
-        private static final int BUFFER_BUDGET = 8 * 1024 * 1024;
+    private record RpcResponse(int status, Future<Buffer> body) {
+    }
 
-        private record Part(Buffer buffer, Throwable failure) {
-        }
-
-        private final HttpClientResponse http;
-        private final LinkedBlockingQueue<Part> incoming = new LinkedBlockingQueue<>();
-        private final AtomicBoolean finished = new AtomicBoolean();
-        private final AtomicInteger buffered = new AtomicInteger();
-
-        private StreamResponse(HttpClientResponse http) {
-            this.http = http;
-            http.pause();
-            http.handler(buffer -> {
-                incoming.add(new Part(buffer, null));
-                if (buffered.addAndGet(buffer.length()) > BUFFER_BUDGET) {
-                    http.pause();
-                }
-            });
-            http.exceptionHandler(error -> finish(error));
-            http.endHandler(ignored -> finish(null));
-            http.resume();
-        }
-
-        private void finish(Throwable error) {
-            if (finished.compareAndSet(false, true)) {
-                incoming.add(new Part(null, error));
+    // The response handlers own the bounded buffer. The worker sees it only upon completion.
+    // Reading these small responses without pausing keeps the final HTTP frame in the same event sequence.
+    private static Future<Buffer> readRpcResponse(HttpClientResponse http, String operation, int limit, boolean prefixOnly) {
+        var body = Promise.<Buffer> promise();
+        var data = Buffer.buffer();
+        http.exceptionHandler(failure -> body.tryFail(new IOException("Kubo response ended prematurely", failure)));
+        http.endHandler(ignored -> {
+            if (!prefixOnly && http.trailers().contains("X-Stream-Error")) {
+                body.tryFail(new StreamException(operation));
+            } else {
+                body.tryComplete(data);
             }
-        }
-
-        private Buffer next() throws IOException, InterruptedException {
-            var part = incoming.take();
-            if (part.failure() != null) {
-                throw new IOException("Kubo response ended prematurely", part.failure());
+        });
+        http.handler(chunk -> {
+            if (body.future().isComplete()) {
+                return;
             }
-            if (part.buffer() != null && buffered.addAndGet(-part.buffer().length()) <= BUFFER_BUDGET / 2) {
-                http.resume();
+            int remaining = limit - data.length();
+            if (chunk.length() > remaining && !prefixOnly) {
+                body.tryFail(new IOException("Kubo " + operation + " response exceeded " + limit + " bytes"));
+                return;
             }
-            return part.buffer();
-        }
-
-        private byte[] readPrefix(int limit) throws IOException, InterruptedException {
-            var output = new ByteArrayOutputStream();
-            for (Buffer chunk; output.size() < limit && (chunk = next()) != null;) {
-                output.writeBytes(chunk.getBytes(0, Math.min(chunk.length(), limit - output.size())));
+            data.appendBuffer(chunk, 0, Math.min(chunk.length(), remaining));
+            if (prefixOnly && data.length() == limit) {
+                body.tryComplete(data);
             }
-            return output.toByteArray();
-        }
-
-        private void checkTrailer(String operation) throws IOException {
-            if (http.trailers().contains("X-Stream-Error")) {
-                // The remote message may contain sensitive or application-specific data.
-                throw new StreamException(operation);
-            }
-        }
+        });
+        return body.future();
     }
 
     private static byte[] readBlock(Cid cid, HttpResponse<byte[]> reply) {

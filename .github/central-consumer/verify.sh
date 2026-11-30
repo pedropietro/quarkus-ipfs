@@ -97,6 +97,9 @@ elif [[ "$scenario" != block ]]; then
         cp -- "$fixture/kubo/KuboDirectoryPolicyCheck.java" "$work/src/main/java/org/acme/"
     fi
     if [[ "$reactor" == true && "$scenario" == kubo-https ]]; then
+        cp -- "$fixture/kubo/KuboRpcPolicyCheck.java" "$work/src/main/java/org/acme/"
+    fi
+    if [[ "$reactor" == true && "$scenario" == kubo-https ]]; then
         cp -- "$fixture/kubo/KuboResponseDiagnostic.java" "$work/src/main/java/org/acme/"
     fi
     if [[ "$rotation_mode" == automatic ]]; then
