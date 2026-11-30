@@ -19,13 +19,26 @@ class UploadHistoryError(Exception):
 def github_list(path, field):
     query = "&" if "?" in path else "?"
     result = subprocess.run(
-        ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/{path}{query}per_page=100"],
+        ["gh", "api", "--paginate", "--slurp",
+         f"repos/{os.environ['GITHUB_REPOSITORY']}/{path}{query}per_page=100"],
         check=True, capture_output=True, text=True,
     )
-    data = json.loads(result.stdout)
-    entries = data[field]
-    if not isinstance(entries, list) or data["total_count"] != len(entries):
+    pages = json.loads(result.stdout)
+    if not isinstance(pages, list) or not pages or not all(isinstance(page, dict) for page in pages):
         raise UploadHistoryError("GitHub returned incomplete history.")
+
+    total = pages[0].get("total_count")
+    entries = []
+    for page in pages:
+        page_entries = page.get(field)
+        page_total = page.get("total_count")
+        if type(page_total) is not int or page_total != total or not isinstance(page_entries, list):
+            raise UploadHistoryError("GitHub returned incomplete or inconsistent history.")
+        entries.extend(page_entries)
+
+    ids = {entry["id"] for entry in entries if isinstance(entry, dict) and type(entry.get("id")) is int}
+    if len(entries) != total or len(ids) != total:
+        raise UploadHistoryError("GitHub returned incomplete or inconsistent history.")
     return entries
 
 

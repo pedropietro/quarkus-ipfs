@@ -67,6 +67,12 @@ class CentralPublicationTest(unittest.TestCase):
             clock.monotonic.side_effect = [0, 0, 2, 2]
             self.assertEqual(1, self.wait())
         self.assertIn("Timed out", self.stderr.getvalue())
+        summary = self.summary.read_text(encoding="utf-8")
+        self.assertIn("Last reported state: `PUBLISHING`", summary)
+        self.assertIn(
+            f"gh workflow run publish-central.yml --ref main -f release_tag=v0.4.0 -f deployment_id={DEPLOYMENT}",
+            summary,
+        )
         self.assertEqual(0, self.wait())
         self.assertEqual(["upload", "status", "status"], self.endpoints())
 

@@ -1,11 +1,12 @@
 import contextlib
 import io
+import json
 import os
 import subprocess
 import unittest
 from unittest.mock import patch
 
-from central_upload_history import PUBLISH_JOB, UPLOAD_STEP, UploadHistoryError, github_list, main
+from central_upload_history import PUBLISH_JOB, UPLOAD_STEP, UploadHistoryError, check_upload, github_list, main
 
 
 TAG = "v0.5.0"
@@ -112,14 +113,63 @@ class CentralUploadHistoryTest(unittest.TestCase):
 
 
 class GitHubListTest(unittest.TestCase):
-    def test_truncated_api_response_is_rejected(self):
-        with (patch.dict(os.environ, {"GITHUB_REPOSITORY": "owner/repo"}),
-              patch("central_upload_history.subprocess.run") as gh):
-            gh.return_value.stdout = '{"total_count": 101, "jobs": []}'
-            with self.assertRaises(UploadHistoryError):
-                github_list("actions/runs/100/attempts/1/jobs", "jobs")
-            self.assertTrue(gh.call_args.args[0][-1].endswith("?per_page=100"))
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, {"GITHUB_REPOSITORY": "owner/repo"}))
+        self.gh = self.enterContext(patch("central_upload_history.subprocess.run"))
 
+    @staticmethod
+    def pages(field, entries):
+        return subprocess.CompletedProcess([], 0, json.dumps([
+            {"total_count": len(entries), field: entries[index:index + 100]}
+            for index in range(0, len(entries), 100)
+        ]), "")
+
+    def test_all_pages_are_read_before_filtering_runs_by_tag(self):
+        unrelated = [run_entry(number, head_branch="v0.4.0") for number in range(200, 301)]
+        current = run_entry(event="workflow_dispatch", display_title=f"Publish {TAG}", head_branch="main")
+        self.gh.return_value = self.pages("workflow_runs", [*unrelated, current])
+
+        check_upload(TAG, COMMIT, CURRENT, 1)
+
+        self.gh.assert_called_once_with(
+            ["gh", "api", "--paginate", "--slurp",
+             "repos/owner/repo/actions/workflows/publish-central.yml/runs?per_page=100"],
+            check=True, capture_output=True, text=True,
+        )
+
+    def test_completed_upload_on_second_page_blocks_another_upload(self):
+        current = run_entry(event="workflow_dispatch", display_title=f"Publish {TAG}", head_branch="main")
+        older = current | {"id": OLDER, "run_number": OLDER}
+        unrelated = [run_entry(number, head_branch="v0.4.0") for number in range(200, 299)]
+        self.gh.side_effect = [
+            self.pages("workflow_runs", [current, *unrelated, older]),
+            self.pages("jobs", [publish_job("failure", "success") | {"id": 1}]),
+        ]
+
+        with self.assertRaisesRegex(UploadHistoryError, "Upload may have run"):
+            check_upload(TAG, COMMIT, CURRENT, 1)
+
+    def test_previous_attempt_reads_a_publish_job_on_the_second_page(self):
+        jobs = [{"id": number, "name": "build"} for number in range(1, 101)]
+        self.gh.side_effect = [
+            self.pages("workflow_runs", [run_entry(attempt=2)]),
+            self.pages("jobs", [*jobs, publish_job("skipped") | {"id": 101}]),
+        ]
+
+        check_upload(TAG, COMMIT, CURRENT, 2)
+
+    def test_incomplete_or_inconsistent_pages_are_rejected(self):
+        for pages in (
+            [],
+            [{"total_count": 101, "jobs": [{"id": 1}]}],
+            [{"total_count": 2, "jobs": [{"id": 1}]}, {"total_count": 2, "jobs": [{"id": 1}]}],
+            [{"total_count": 2, "jobs": [{"id": 1}]}, {"total_count": 3, "jobs": [{"id": 2}]}],
+            [{"total_count": 1, "jobs": [{}]}],
+        ):
+            with self.subTest(pages=pages):
+                self.gh.return_value.stdout = json.dumps(pages)
+                with self.assertRaises(UploadHistoryError):
+                    github_list("actions/runs/100/attempts/1/jobs", "jobs")
 
 if __name__ == "__main__":
     unittest.main()
