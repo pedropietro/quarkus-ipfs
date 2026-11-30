@@ -17,6 +17,11 @@
 
 Quarkus IPFS embeds a Peergos Nabu node in a Quarkus application. Inject CDI services to store and retrieve blocks by CID, manage peers, and work with DAGs and IPNS. The extension is experimental.
 
+## 0.14.0
+
+- Kubo closes the HTTP/1.x connection when an early HTTP 413 or cancellation aborts an upload that still owns the connection. The caller retains ownership of the source stream.
+- The published consumer checks both cases over authenticated HTTPS in JVM and native mode with separate empty Maven caches. It verifies that the connection closes and a new upload succeeds while the original source is still paused.
+
 ## 0.13.0
 
 - Kubo upload and directory RPCs verify the complete HTTP response before returning a CID or a listing. Truncation, error trailers, and response limits are checked before parsing.
@@ -67,7 +72,7 @@ Add this dependency under `<dependencies>` in your application's `pom.xml`.
 <dependency>
     <groupId>io.github.pedropietro</groupId>
     <artifactId>quarkus-ipfs</artifactId>
-    <version>0.13.0</version>
+    <version>0.14.0</version>
 </dependency>
 ```
 
@@ -220,7 +225,7 @@ It checks publication and resolution in both directions, including a V2-only rec
 
 ```sh
 bash integration-tests/src/test/scripts/kubo-ipns.sh jvm integration-tests/target/quarkus-app
-bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.13.0-runner
+bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.14.0-runner
 ```
 
 ### Verify UnixFS with Kubo
