@@ -17,6 +17,12 @@
 
 Quarkus IPFS embeds a Peergos Nabu node in a Quarkus application. Inject CDI services to store and retrieve blocks by CID, manage peers, and work with DAGs and IPNS. The extension is experimental.
 
+## 0.13.0
+
+- Kubo upload and directory RPCs verify the complete HTTP response before returning a CID or a listing. Truncation, error trailers, and response limits are checked before parsing.
+- UnixFS integration tests verify legacy CIDs and import parity with Kubo. The JTA tests confirm that a database rollback leaves the imported content readable by CID.
+- Maven Central publication checks all pages of workflow history and reports the deployment ID and resume command after a timeout.
+
 ## 0.12.1
 
 - Kubo downloads require a valid HTTP ending, the advertised byte count and a clean trailer. A missing terminal chunk fails even when all payload bytes arrive.
@@ -61,7 +67,7 @@ Add this dependency under `<dependencies>` in your application's `pom.xml`.
 <dependency>
     <groupId>io.github.pedropietro</groupId>
     <artifactId>quarkus-ipfs</artifactId>
-    <version>0.12.1</version>
+    <version>0.13.0</version>
 </dependency>
 ```
 
@@ -214,7 +220,7 @@ It checks publication and resolution in both directions, including a V2-only rec
 
 ```sh
 bash integration-tests/src/test/scripts/kubo-ipns.sh jvm integration-tests/target/quarkus-app
-bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.12.1-runner
+bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.13.0-runner
 ```
 
 ### Verify UnixFS with Kubo
