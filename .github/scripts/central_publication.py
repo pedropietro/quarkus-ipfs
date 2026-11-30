@@ -105,6 +105,7 @@ def checkpoint(path, version, deployment_id):
 def wait_for_release(portal, deployment_id, version, timeout, interval):
     deadline = time.monotonic() + timeout
     expected = {f"pkg:maven/{GROUP}/{artifact}@{version}" for artifact in ARTIFACTS}
+    last_state = "unavailable"
     while time.monotonic() < deadline:
         try:
             status = portal.status(deployment_id)
@@ -125,12 +126,23 @@ def wait_for_release(portal, deployment_id, version, timeout, interval):
                 raise PublicationError(f"Deployment {deployment_id} failed. Central errors {details}")
             if not isinstance(state, str) or state not in PENDING:
                 raise PublicationError(f"Unexpected Central deployment state {json.dumps(state)}.")
+            last_state = state
             print(f"Deployment {deployment_id} state {state}", flush=True)
         remaining = deadline - time.monotonic()
         if remaining > 0:
             time.sleep(min(interval, remaining))
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary, "a", encoding="utf-8") as stream:
+            print(f"### Maven Central wait timed out for v{version}", file=stream)
+            print(f"\nDeployment: `{deployment_id}`. Last reported state: `{last_state}`.\n", file=stream)
+            print("Resume the existing deployment and run the consumers after publication.\n", file=stream)
+            print("```sh", file=stream)
+            print(f"gh workflow run publish-central.yml --ref main -f release_tag=v{version} "
+                  f"-f deployment_id={deployment_id}", file=stream)
+            print("```", file=stream)
     raise PublicationError(
-        f"Timed out waiting for deployment {deployment_id}. Resume with v{version} and the same deployment ID."
+        f"Timed out waiting for deployment {deployment_id}. Last reported state {last_state}. "
+        f"Resume with v{version} and the same deployment ID."
     )
 
 

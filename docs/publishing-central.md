@@ -38,7 +38,7 @@ A completed or uncertain upload blocks another upload. If the upload step starte
 
 The upload step records the deployment ID in its log, the run summary, and the `central-deployment-vMAJOR.MINOR.PATCH` artifact. The artifact contains the tag and ID.
 
-If the wait or cache check stops after upload, open **Actions**, select **Publish to Maven Central**, then choose **Run workflow** from `main`. Enter the original tag in `release_tag` and its deployment UUID in `deployment_id`. This mode queries the existing deployment, checks the published coordinates against the tag, and reruns the empty-cache check. It skips signing and upload.
+If the wait times out, the run summary includes the last reported Central state and a command that resumes the same deployment. If the wait or cache check stops after upload, open **Actions**, select **Publish to Maven Central**, then choose **Run workflow** from `main`. Enter the original tag in `release_tag` and its deployment UUID in `deployment_id`. This mode queries the existing deployment, checks the published coordinates against the tag, and reruns the empty-cache check. It skips signing and upload.
 
 Check any deployment validation errors in the Portal using that ID. [Central Portal deployments](https://central.sonatype.com/publishing/deployments)
 
