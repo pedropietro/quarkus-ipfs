@@ -258,6 +258,9 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
             }
             // Allow the peer's own read timeout to surface before the collector gives up.
             peer.get(WAIT_SECONDS + 2, TimeUnit.SECONDS);
+            // The aborted request must not prevent further work while its caller still holds the source.
+            verifyResponse(server, peers, Rpc.ADD, Wire.EXACT_LIMIT);
+            trace.mark("next-upload-succeeded");
         } finally {
             trace.mark("source-release");
             source.resume.countDown();

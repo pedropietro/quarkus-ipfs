@@ -26,7 +26,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import javax.net.ssl.SSLContext;
@@ -67,6 +68,7 @@ import io.vertx.core.http.HttpClientOptions;
 import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpClientResponse;
 import io.vertx.core.http.HttpMethod;
+import io.vertx.core.http.HttpVersion;
 import io.vertx.core.http.RequestOptions;
 
 /** CDI client for reading raw blocks and transferring UnixFS files through a configured Kubo HTTP RPC server. */
@@ -403,9 +405,45 @@ public class KuboClient {
      */
     public CompletableFuture<String> addFile(InputStream input, boolean pin) {
         Objects.requireNonNull(input, "input");
+        var phase = new AtomicReference<>(UploadPhase.WRITING);
         return metrics.record(KuboMetrics.Operation.ADD, metrics.start(),
                 transfer(exchange -> exchange.request(addPath(pin),
-                        request -> uploadFile(input, request, exchange.result))));
+                        request -> abortUpload(request, phase),
+                        request -> uploadFile(input, request, exchange.result, phase))));
+    }
+
+    private enum UploadPhase {
+        WRITING, ENDING, ABORTED
+    }
+
+    private static void abortUpload(HttpClientRequest request, AtomicReference<UploadPhase> phase) {
+        UploadPhase previous = phase.getAndSet(UploadPhase.ABORTED);
+        if (previous == UploadPhase.ABORTED) {
+            return;
+        }
+        HttpVersion version = request.version();
+        if (previous == UploadPhase.WRITING && (version == HttpVersion.HTTP_1_0 || version == HttpVersion.HTTP_1_1)) {
+            // An early response can leave Vert.x with no response stream to reset. The connection
+            // still belongs to this upload because its final write has not been submitted.
+            LOG.debugf("Kubo paused upload connection close requested (nanoTime=%d, stream=%d)",
+                    System.nanoTime(), request.streamId());
+            request.connection().close();
+        } else {
+            resetRequest(request);
+        }
+    }
+
+    private static void resetRequest(HttpClientRequest request) {
+        if (!LOG.isDebugEnabled()) {
+            request.reset();
+            return;
+        }
+        long stream = request.streamId();
+        LOG.debugf("Kubo request reset requested (nanoTime=%d, stream=%d)", System.nanoTime(), stream);
+        request.reset().onComplete(outcome -> LOG.debugf(
+                "Kubo request reset completed (nanoTime=%d, stream=%d, outcome=%s)",
+                System.nanoTime(), stream,
+                outcome.succeeded() ? "success" : outcome.cause().getClass().getSimpleName()));
     }
 
     @FunctionalInterface
@@ -449,22 +487,16 @@ public class KuboClient {
         private volatile Runnable abortRequest;
 
         private <R> R request(String path, RequestAction<R> action) throws IOException, InterruptedException {
+            return request(path, KuboClient::resetRequest, action);
+        }
+
+        private <R> R request(String path, Consumer<HttpClientRequest> abort, RequestAction<R> action)
+                throws IOException, InterruptedException {
             var options = new RequestOptions().setAbsoluteURI(rpcBase + path)
                     .setMethod(HttpMethod.POST).setFollowRedirects(false);
             bearerToken.ifPresent(token -> options.addHeader("Authorization", "Bearer " + token));
             var opened = new CompletableFuture<HttpClientRequest>();
-            Runnable cancel = () -> opened.thenAccept(request -> {
-                if (!LOG.isDebugEnabled()) {
-                    request.reset();
-                    return;
-                }
-                long stream = request.streamId();
-                LOG.debugf("Kubo request reset requested (nanoTime=%d, stream=%d)", System.nanoTime(), stream);
-                request.reset().onComplete(outcome -> LOG.debugf(
-                        "Kubo request reset completed (nanoTime=%d, stream=%d, outcome=%s)",
-                        System.nanoTime(), stream,
-                        outcome.succeeded() ? "success" : outcome.cause().getClass().getSimpleName()));
-            });
+            Runnable cancel = () -> opened.thenAccept(abort);
             abortRequest = cancel;
             checkActive(result);
             var transport = acquireTransport();
@@ -525,19 +557,19 @@ public class KuboClient {
         return request.build();
     }
 
-    private String uploadFile(InputStream input, HttpClientRequest request, CompletableFuture<String> result)
+    private String uploadFile(InputStream input, HttpClientRequest request, CompletableFuture<String> result,
+            AtomicReference<UploadPhase> phase)
             throws IOException, InterruptedException {
         String boundary = "quarkus-ipfs-" + UUID.randomUUID();
         String preamble = "--" + boundary + "\r\n"
                 + "Content-Disposition: form-data; name=\"file\"; filename=\"file\"\r\n"
                 + "Content-Type: application/octet-stream\r\n\r\n";
         request.setChunked(true).putHeader("Content-Type", "multipart/form-data; boundary=" + boundary);
-        var ending = new AtomicBoolean();
         var response = request.response().compose(http -> {
             if (http.statusCode() != 200) {
                 return Future.failedFuture(new KuboRequestException("add", http.statusCode()));
             }
-            if (!ending.get()) {
+            if (phase.get() != UploadPhase.ENDING) {
                 return Future.failedFuture(new IOException("Kubo add returned before reading the entire file"));
             }
             return readRpcResponse(http, "add", MAX_SMALL_RPC_RESPONSE_BYTES, false);
@@ -558,7 +590,9 @@ public class KuboClient {
             }
             await(request.write(Buffer.buffer().appendBytes(chunk, 0, count)));
         }
-        ending.set(true);
+        if (!phase.compareAndSet(UploadPhase.WRITING, UploadPhase.ENDING)) {
+            throw new IOException("Kubo upload was aborted before its final write");
+        }
         await(request.end(Buffer.buffer("\r\n--" + boundary + "--\r\n")));
 
         return addedCid(await(response));
