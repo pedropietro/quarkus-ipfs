@@ -66,7 +66,7 @@ public class KuboSmokeTest implements QuarkusApplication {
     interface RpcPolicyCheck {
         void verify() throws Exception;
 
-        void verifyPausedUploads() throws Exception;
+        void verifyPausedUploads(boolean https) throws Exception;
     }
 
     interface DirectoryPolicyCheck {
@@ -93,8 +93,8 @@ public class KuboSmokeTest implements QuarkusApplication {
                 rpcPolicy.get().verify();
                 return 0;
             }
-            if ("paused-upload".equals(scenario)) {
-                rpcPolicy.get().verifyPausedUploads();
+            if ("paused-upload".equals(scenario) || "paused-upload-https".equals(scenario)) {
+                rpcPolicy.get().verifyPausedUploads("paused-upload-https".equals(scenario));
                 return 0;
             }
             if ("directory-policy".equals(scenario)) {

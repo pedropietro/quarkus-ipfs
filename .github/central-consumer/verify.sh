@@ -33,6 +33,13 @@ case "$scenario" in
     kubo-readiness|kubo-readiness-no-health) readiness=true ;;
     *) printf 'Unknown consumer scenario: %s\n' "$scenario" >&2; exit 1 ;;
 esac
+paused_upload_https=false
+if [[ "$scenario" == kubo-https ]]; then
+    # Published versions before the HTTP/1 upload fix still support the original HTTPS smoke tests.
+    if [[ "$reactor" == true || ( "$ipfs_version" != 0.[0-9].* && "$ipfs_version" != 0.1[0-3].* ) ]]; then
+        paused_upload_https=true
+    fi
+fi
 rotation_mode=none
 directory_listing=false
 if [[ "$scenario" == kubo-https ]]; then
@@ -96,7 +103,7 @@ elif [[ "$scenario" != block ]]; then
     if [[ "$directory_policy" == true ]]; then
         cp -- "$fixture/kubo/KuboDirectoryPolicyCheck.java" "$work/src/main/java/org/acme/"
     fi
-    if [[ "$reactor" == true && "$scenario" == kubo-https ]]; then
+    if [[ "$paused_upload_https" == true ]]; then
         cp -- "$fixture/kubo/KuboRpcPolicyCheck.java" "$work/src/main/java/org/acme/"
         cat >> "$work/src/main/resources/application.properties" <<'PROPERTIES'
 quarkus.log.category."io.quarkiverse.ipfs.runtime.KuboClient".level=${KUBO_TEST_CLIENT_LOG_LEVEL:INFO}
@@ -124,7 +131,7 @@ fi
 
 stage_artifact() {
     local module=$1 artifact=$2
-    local dest="$work/repository/io/github/pedropietro/$artifact/$ipfs_version"
+    local dest="$work/reactor-repository/io/github/pedropietro/$artifact/$ipfs_version"
     mkdir -p "$dest"
     cp -- "$root/$module/pom.xml" "$dest/$artifact-$ipfs_version.pom"
     if [[ "$module" != . ]]; then
@@ -138,16 +145,44 @@ if [[ "$reactor" == true ]]; then
     stage_artifact runtime quarkus-ipfs
     stage_artifact deployment quarkus-ipfs-deployment
 fi
-printf '<settings/>\n' > "$work/settings.xml"
+printf '<settings/>\n' > "$work/global-settings.xml"
+cp -- "$work/global-settings.xml" "$work/settings.xml"
 cd -- "$work"
 if [[ "$reactor" == true ]]; then
-    printf 'Resolving Quarkus IPFS %s from the reactor in an isolated Maven repository (%s, %s).\n' "$ipfs_version" "$mode" "$scenario"
+    python3 -B - "$work/reactor-repository" <<'PYTHON' > "$work/settings.xml"
+import sys
+from pathlib import Path
+
+repository = Path(sys.argv[1]).as_uri()
+print(f"""<settings>
+  <profiles>
+    <profile>
+      <id>reactor-artifacts</id>
+      <repositories>
+        <repository>
+          <id>quarkus-ipfs-reactor</id>
+          <url>{repository}</url>
+        </repository>
+      </repositories>
+    </profile>
+  </profiles>
+  <activeProfiles><activeProfile>reactor-artifacts</activeProfile></activeProfiles>
+</settings>""")
+PYTHON
+    printf 'Resolving Quarkus IPFS %s with an empty local Maven repository and reactor artifacts (%s, %s).\n' "$ipfs_version" "$mode" "$scenario"
 else
     printf 'Resolving Quarkus IPFS %s with an empty local Maven repository (%s, %s).\n' "$ipfs_version" "$mode" "$scenario"
 fi
 python3 -B "$root/.github/scripts/maven_verify.py" --package "$root/mvnw" \
-    -s "$work/settings.xml" -gs "$work/settings.xml" "-Dmaven.repo.local=$work/repository" \
+    -s "$work/settings.xml" -gs "$work/global-settings.xml" "-Dmaven.repo.local=$work/repository" \
     "-Dipfs.version=$ipfs_version" "-Dquarkus.version=$quarkus_version" "${package_args[@]}"
+
+if [[ "$reactor" == true ]]; then
+    while IFS= read -r -d '' staged; do
+        cmp -- "$staged" "$work/repository/${staged#"$work/reactor-repository/"}"
+    done < <(find "$work/reactor-repository" -type f -print0)
+    printf 'Verified the Maven cache contains the reactor artifacts for %s.\n' "$ipfs_version"
+fi
 
 if [[ "$mode" == native ]]; then
     shopt -s nullglob

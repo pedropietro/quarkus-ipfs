@@ -9,7 +9,7 @@ verify_https() {
         -keyout "$certificates/untrusted.key" -out "$certificates/untrusted.pem"
     openssl req -newkey rsa:2048 -nodes -subj '/CN=kubo-proxy' \
         -keyout "$certificates/server.key" -out "$certificates/server.csr"
-    printf 'subjectAltName=DNS:kubo-proxy,DNS:redirect-target,DNS:kubo-diagnostic\nextendedKeyUsage=serverAuth\n' >"$certificates/server.ext"
+    printf 'subjectAltName=DNS:kubo-proxy,DNS:redirect-target,DNS:kubo-diagnostic,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' >"$certificates/server.ext"
     openssl x509 -req -in "$certificates/server.csr" -CA "$certificates/ca.pem" -CAkey "$certificates/ca.key" \
         -CAcreateserial -days 2 -extfile "$certificates/server.ext" -out "$certificates/server.pem"
     sed "s/@KUBO@/$kubo/g" "$fixture/kubo/nginx.conf" >"$certificates/nginx.conf"
@@ -39,6 +39,12 @@ verify_https() {
     if [[ "$scenario" == kubo-https ]]; then
         if [[ "$reactor" == true ]]; then
             run_local_policy_check rpc-policy
+        fi
+        if [[ "$paused_upload_https" == true ]]; then
+            # Terminate TLS in the controlled peer so its EOF measures the client's connection.
+            openssl pkcs12 -export -inkey "$certificates/server.key" -in "$certificates/server.pem" \
+                -out "$certificates/upload.p12" -passout pass:upload-fixture
+            run_https_consumer paused-upload-https 127.0.0.1 '' ca.pem
         fi
         run_https_consumer unauthenticated kubo-proxy rpc ca.pem ''
         APP_MAX_HEAP=64m run_https_consumer streaming kubo-proxy rpc ca.pem
@@ -91,8 +97,13 @@ run_local_policy_check() {
 
 run_https_consumer() {
     local expected=$1 host=$2 prefix=$3 ca=$4 token=${5-central-consumer-test} status
-    local wait_seconds=90 extra_args=()
+    local port=8443 wait_seconds=90 extra_args=()
     case "$expected" in
+        paused-upload-https)
+            port=19080
+            extra_args=(--mount "type=bind,src=$work/https/upload.p12,dst=/fixture-upload.p12,readonly"
+                -e KUBO_TEST_UPLOAD_KEYSTORE=/fixture-upload.p12 -e QUARKUS_IPFS_KUBO_TIMEOUT=4s)
+            ;;
         directory*) extra_args=(--mount "type=bind,src=$work/directories,dst=/directories,readonly") ;;
         interrupted) extra_args=(-e QUARKUS_IPFS_KUBO_TIMEOUT=2s) ;;
         streaming)
@@ -104,7 +115,7 @@ run_https_consumer() {
         --mount "type=bind,src=$work/https/$ca,dst=/fixture-ca.pem,readonly" \
         -e KUBO_TEST_CA=/fixture-ca.pem -e "KUBO_TEST_EXPECT=$expected" \
         -e "KUBO_EXPECT_METRICS=$metrics" "${extra_args[@]}" \
-        -e "QUARKUS_IPFS_KUBO_API_URL=https://$host:8443/$prefix" \
+        -e "QUARKUS_IPFS_KUBO_API_URL=https://$host:$port/$prefix" \
         -e "QUARKUS_IPFS_KUBO_BEARER_TOKEN=$token"
     status=$(timeout --kill-after=10s "$wait_seconds" docker wait "$app")
     docker logs "$app"

@@ -14,6 +14,9 @@ import java.net.Socket;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyStore;
 import java.util.List;
 import java.util.Comparator;
 import java.util.concurrent.CompletableFuture;
@@ -23,6 +26,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -166,14 +172,17 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
     }
 
     @Override
-    public void verifyPausedUploads() throws Exception {
+    public void verifyPausedUploads(boolean https) throws Exception {
+        int rounds = https ? 1 : PAUSED_UPLOAD_ROUNDS;
+        var cases = https ? List.of(UploadEnd.REJECT, UploadEnd.CANCEL) : List.of(UploadEnd.values());
+        String protocol = https ? "https" : "http";
         int failed = 0;
-        try (var server = new ServerSocket(19080, 4, InetAddress.getByName("127.0.0.1"));
+        try (var server = https ? openTlsServer() : new ServerSocket(19080, 4, InetAddress.getByName("127.0.0.1"));
                 var peers = Executors.newSingleThreadExecutor()) {
             server.setSoTimeout(WAIT_SECONDS * 1000);
-            for (var end : UploadEnd.values()) {
+            for (var end : cases) {
                 int passed = 0;
-                for (int round = 1; round <= PAUSED_UPLOAD_ROUNDS; round++) {
+                for (int round = 1; round <= rounds; round++) {
                     var trace = new UploadTrace();
                     String outcome = "pass";
                     try {
@@ -186,14 +195,28 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
                         trace.print(end, round, outcome);
                     }
                 }
-                System.out.printf("Kubo paused upload summary case=%s passed=%d/%d%n", end, passed, PAUSED_UPLOAD_ROUNDS);
-                failed += PAUSED_UPLOAD_ROUNDS - passed;
+                System.out.printf("Kubo paused upload summary case=%s passed=%d/%d protocol=%s%n", end, passed, rounds, protocol);
+                failed += rounds - passed;
             }
         }
         if (failed != 0) {
             throw new AssertionError("Paused upload diagnostic found " + failed + " failed rounds");
         }
     }
+
+    private static ServerSocket openTlsServer() throws Exception {
+        char[] password = "upload-fixture".toCharArray();
+        var keyStore = KeyStore.getInstance("PKCS12");
+        try (var keys = Files.newInputStream(Path.of(System.getenv("KUBO_TEST_UPLOAD_KEYSTORE")))) {
+            keyStore.load(keys, password);
+        }
+        var managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        managers.init(keyStore, password);
+        var context = SSLContext.getInstance("TLS");
+        context.init(managers.getKeyManagers(), null, null);
+        return context.getServerSocketFactory().createServerSocket(19080, 4, InetAddress.getByName("127.0.0.1"));
+    }
+
 
     private void verifyPausedUpload(ServerSocket server, ExecutorService peers, UploadEnd end, UploadTrace trace)
             throws Exception {
