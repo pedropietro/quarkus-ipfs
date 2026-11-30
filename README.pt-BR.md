@@ -17,6 +17,12 @@
 
 Quarkus IPFS incorpora um nó Peergos Nabu em uma aplicação Quarkus. Injete serviços via CDI para armazenar e recuperar blocos por CID, gerenciar conexões com outros nós e trabalhar com DAGs e IPNS. A extensão é experimental.
 
+## 0.13.0
+
+- As operações de upload e listagem de diretórios no Kubo só retornam o CID ou a listagem após verificar a resposta HTTP completa. Os testes cobrem truncamento, trailers de erro e limites de resposta.
+- Os testes de integração de UnixFS verificam CIDs legados e paridade de importação com Kubo. Os testes JTA confirmam que o arquivo importado continua legível pelo CID após o rollback do banco.
+- A publicação no Maven Central consulta todas as páginas do histórico do workflow e informa o ID do deployment e o comando de retomada em caso de timeout.
+
 ## 0.12.1
 
 - Downloads pelo Kubo exigem encerramento HTTP válido, a quantidade anunciada de bytes e a ausência de trailer de erro. A falta do chunk terminal causa falha mesmo quando todos os bytes do arquivo chegam.
@@ -64,7 +70,7 @@ Adicione esta dependência à seção `<dependencies>` do `pom.xml` da aplicaç�
 <dependency>
     <groupId>io.github.pedropietro</groupId>
     <artifactId>quarkus-ipfs</artifactId>
-    <version>0.12.1</version>
+    <version>0.13.0</version>
 </dependency>
 ```
 
@@ -215,7 +221,7 @@ Execute o script com o JAR empacotado ou com o executável nativo para Linux. El
 
 ```sh
 bash integration-tests/src/test/scripts/kubo-ipns.sh jvm integration-tests/target/quarkus-app
-bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.12.1-runner
+bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.13.0-runner
 ```
 
 ### Teste de UnixFS com Kubo
