@@ -108,7 +108,7 @@ compare_add_cid() {
     local embedded kubo_cid client_cid
     embedded=$(request --max-time 180 -X POST -H 'Content-Type: application/octet-stream' --upload-file - \
         "$QUARKUS_URL/unixfs/file/stream" <"$file")
-    docker cp "$file" "$KUBO_CONTAINER:/tmp/cid-fixture.bin"
+    docker exec -i "$KUBO_CONTAINER" sh -c 'cat >/tmp/cid-fixture.bin' <"$file"
     kubo_cid=$(kubo add -Q --pin=false --cid-version=1 --raw-leaves=true --chunker=size-262144 \
         --hash=sha2-256 --max-file-links=174 --trickle=false /tmp/cid-fixture.bin)
     if [[ "$embedded" != "$kubo_cid" ]]; then
