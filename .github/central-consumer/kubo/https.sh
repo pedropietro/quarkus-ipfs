@@ -69,17 +69,21 @@ verify_https() {
         return 1
     fi
     echo 'Kubo HTTPS proxy checks passed. The redirect target received no requests.'
+    if [[ "$reactor" == true && "$scenario" == kubo-https ]]; then
+        KUBO_TEST_CLIENT_LOG_LEVEL=DEBUG run_local_policy_check paused-upload 300
+    fi
 }
 
 run_local_policy_check() {
-    local expected=$1 status
+    local expected=$1 wait_seconds=${2:-60} status
     start_app "$app" "$mode" "$artifact" --network "$network" \
         --mount "type=bind,src=$work/https/ca.pem,dst=/fixture-ca.pem,readonly" \
         -e KUBO_TEST_CA=/fixture-ca.pem -e "KUBO_TEST_EXPECT=$expected" -e "KUBO_EXPECT_METRICS=$metrics" \
         -e QUARKUS_IPFS_KUBO_TLS_CONFIGURATION_NAME= -e QUARKUS_IPFS_KUBO_TIMEOUT=4s \
         -e QUARKUS_IPFS_KUBO_API_URL=http://127.0.0.1:19080 \
+        -e "KUBO_TEST_CLIENT_LOG_LEVEL=${KUBO_TEST_CLIENT_LOG_LEVEL:-INFO}" \
         -e QUARKUS_IPFS_KUBO_BEARER_TOKEN=central-consumer-test
-    status=$(timeout --kill-after=10s 60s docker wait "$app")
+    status=$(timeout --kill-after=10s "$wait_seconds" docker wait "$app")
     docker logs "$app"
     test "$status" = 0
     docker rm -v "$app" >/dev/null
