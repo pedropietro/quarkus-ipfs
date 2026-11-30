@@ -98,6 +98,9 @@ elif [[ "$scenario" != block ]]; then
     fi
     if [[ "$reactor" == true && "$scenario" == kubo-https ]]; then
         cp -- "$fixture/kubo/KuboRpcPolicyCheck.java" "$work/src/main/java/org/acme/"
+        cat >> "$work/src/main/resources/application.properties" <<'PROPERTIES'
+quarkus.log.category."io.quarkiverse.ipfs.runtime.KuboClient".level=${KUBO_TEST_CLIENT_LOG_LEVEL:INFO}
+PROPERTIES
     fi
     if [[ "$reactor" == true && "$scenario" == kubo-https ]]; then
         cp -- "$fixture/kubo/KuboResponseDiagnostic.java" "$work/src/main/java/org/acme/"

@@ -65,6 +65,8 @@ public class KuboSmokeTest implements QuarkusApplication {
 
     interface RpcPolicyCheck {
         void verify() throws Exception;
+
+        void verifyPausedUploads() throws Exception;
     }
 
     interface DirectoryPolicyCheck {
@@ -89,6 +91,10 @@ public class KuboSmokeTest implements QuarkusApplication {
             String scenario = System.getenv("KUBO_TEST_EXPECT");
             if ("rpc-policy".equals(scenario)) {
                 rpcPolicy.get().verify();
+                return 0;
+            }
+            if ("paused-upload".equals(scenario)) {
+                rpcPolicy.get().verifyPausedUploads();
                 return 0;
             }
             if ("directory-policy".equals(scenario)) {
