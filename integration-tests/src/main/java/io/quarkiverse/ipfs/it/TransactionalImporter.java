@@ -40,10 +40,10 @@ public class TransactionalImporter {
         var workerRead = new AtomicBoolean();
         var input = new ByteArrayInputStream(bytes) {
             @Override
-            public synchronized int read(byte[] buffer, int offset, int length) {
+            public byte[] readNBytes(int length) {
                 requireStatus(Status.STATUS_NO_TRANSACTION, "IPFS worker");
                 workerRead.set(true);
-                return super.read(buffer, offset, length);
+                return super.readNBytes(length);
             }
         };
         requireStatus(Status.STATUS_ACTIVE, "caller before import");
