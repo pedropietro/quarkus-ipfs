@@ -47,6 +47,13 @@ flowchart LR
     N --> S
 ```
 
+## Contratos EGM
+
+- [Deployment](./deployment/README.md) detalha o registro dos beans, a seleção da porta de Dev Services, as métricas e a prontidão.
+- [Runtime](./runtime/README.md) documenta o ciclo de vida do nó Nabu, os serviços CDI, o armazenamento `RAM` e `FILE` e o cliente Kubo.
+- [Testes de integração](./integration-tests/README.md) descreve os recursos HTTP, a configuração da aplicação de teste e os cenários de validação.
+- Os relatórios EGM de [23/11](./2026-11-23_DRIFT_REPORT.md), [29/11](./2026-11-29_DRIFT_REPORT.md) e [30/11](./2026-11-30_DRIFT_REPORT.md) registram a revisão histórica da base `821d188`.
+
 ## Início rápido
 
 Use Java 21 ou superior e uma aplicação Maven com o BOM do Quarkus 4.0.0. Escolha uma versão publicada. [Quarkus IPFS no Maven Central](https://central.sonatype.com/artifact/io.github.pedropietro/quarkus-ipfs)

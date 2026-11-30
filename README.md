@@ -47,6 +47,10 @@ flowchart LR
     N --> S
 ```
 
+## EGM contracts
+
+The Brazilian Portuguese EGM index links to the runtime, deployment, and integration-test contracts. [EGM documentation](README.pt-BR.md#contratos-egm)
+
 ## Quick start
 
 Use Java 21 or newer and a Maven application with the Quarkus 4.0.0 BOM. Choose an available release from Maven Central. [Quarkus IPFS on Maven Central](https://central.sonatype.com/artifact/io.github.pedropietro/quarkus-ipfs)
