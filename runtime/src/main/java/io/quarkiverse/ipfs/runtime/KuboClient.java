@@ -413,7 +413,9 @@ public class KuboClient {
     }
 
     private enum UploadPhase {
-        WRITING, ENDING, ABORTED
+        WRITING,
+        ENDING,
+        ABORTED
     }
 
     private static void abortUpload(HttpClientRequest request, AtomicReference<UploadPhase> phase) {
