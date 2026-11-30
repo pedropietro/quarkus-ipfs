@@ -38,6 +38,16 @@ import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 
+import org.apache.hc.client5.http.classic.methods.HttpPost;
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
+import org.apache.hc.core5.http.ClassicHttpResponse;
+import org.apache.hc.core5.http.HttpEntity;
+import org.apache.hc.core5.io.CloseMode;
+import org.apache.hc.core5.util.Timeout;
 import org.eclipse.microprofile.context.ManagedExecutor;
 import org.eclipse.microprofile.context.ThreadContext;
 import org.jboss.logging.Logger;
@@ -117,6 +127,12 @@ public class KuboClient {
         var streams = new HttpClientOptions()
                 .setConnectTimeout((int) Math.clamp(timeout.toMillis(), 1, Integer.MAX_VALUE))
                 .setVerifyHost(true);
+        // Pull cat bytes directly from the HTTP entity on the transfer worker. This avoids handing a paused
+        // response through an event-loop queue while a closing HTTP/1.1 connection is still being drained.
+        var downloads = PoolingHttpClientConnectionManagerBuilder.create()
+                .setDefaultConnectionConfig(ConnectionConfig.custom()
+                        .setConnectTimeout(Timeout.ofMilliseconds(Math.max(1, timeout.toMillis())))
+                        .build());
         configuration.ifPresent(tls -> {
             String name = tlsName.orElseThrow();
             if (tls.isTrustAll() || !"HTTPS".equalsIgnoreCase(tls.getHostnameVerificationAlgorithm().orElse("HTTPS"))) {
@@ -131,14 +147,23 @@ public class KuboClient {
                 context.init(null, trust.getTrustManagerFactory(vertx).getTrustManagers(), null);
                 blocks.sslContext(context);
                 streams.setTrustOptions(trust);
+                downloads.setTlsSocketStrategy(new DefaultClientTlsStrategy(context));
             } catch (Exception failure) {
                 throw new IllegalArgumentException("Cannot configure the Kubo TLS trust store: " + name, failure);
             }
         });
         var http = blocks.build();
+        var downloadClient = HttpClients.custom()
+                .setConnectionManager(downloads.build())
+                .disableAutomaticRetries()
+                .disableRedirectHandling()
+                .disableContentCompression()
+                .disableCookieManagement()
+                .build();
         try {
-            return new Transport(http, vertx.createHttpClient(streams));
+            return new Transport(http, vertx.createHttpClient(streams), downloadClient);
         } catch (RuntimeException failure) {
+            downloadClient.close(CloseMode.IMMEDIATE);
             http.shutdownNow();
             throw failure;
         }
@@ -185,14 +210,17 @@ public class KuboClient {
     private static final class Transport {
         private final HttpClient blocks;
         private final io.vertx.core.http.HttpClient streams;
+        private final CloseableHttpClient downloads;
         private int active;
 
-        private Transport(HttpClient blocks, io.vertx.core.http.HttpClient streams) {
+        private Transport(HttpClient blocks, io.vertx.core.http.HttpClient streams, CloseableHttpClient downloads) {
+            this.downloads = downloads;
             this.blocks = blocks;
             this.streams = streams;
         }
 
         private void close() {
+            downloads.close(CloseMode.IMMEDIATE);
             streams.close();
             blocks.shutdownNow();
         }
@@ -339,9 +367,7 @@ public class KuboClient {
      * On timeout or cancellation, the client releases the HTTP response and interrupts the transfer. A destination
      * write already in progress can finish after the future completes if the destination does not respond to interruption.
      * I/O errors, incomplete responses and Kubo stream errors fail with {@link UncheckedIOException}.
-     * A socket close after every advertised byte has been written still completes successfully. A slow caller
-     * keeps the socket reading until 8 MiB is buffered. A larger unread remainder can still be lost if the peer
-     * finishes and closes while that socket is paused.
+     * Success requires a complete HTTP response, the advertised number of bytes and no Kubo error trailer.
      */
     public CompletableFuture<Long> writeFile(String cidString, OutputStream output) {
         return metrics.record(KuboMetrics.Operation.CAT, metrics.start(), streamFile(cidString, output));
@@ -356,8 +382,7 @@ public class KuboClient {
             return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid IPFS CID", failure));
         }
 
-        return transfer(exchange -> exchange.request("cat?arg=" + URLEncoder.encode(cid.toString(), UTF_8),
-                request -> copyFile(cid, output, request, exchange.result)));
+        return transfer(exchange -> exchange.download(cid, output));
     }
 
     /**
@@ -416,31 +441,51 @@ public class KuboClient {
 
     private final class StreamExchange<T> {
         private final CompletableFuture<T> result = new CompletableFuture<>();
-        private volatile CompletableFuture<HttpClientRequest> activeRequest;
+        private volatile Runnable abortRequest;
 
         private <R> R request(String path, RequestAction<R> action) throws IOException, InterruptedException {
             var options = new RequestOptions().setAbsoluteURI(rpcBase + path)
                     .setMethod(HttpMethod.POST).setFollowRedirects(false);
             bearerToken.ifPresent(token -> options.addHeader("Authorization", "Bearer " + token));
             var opened = new CompletableFuture<HttpClientRequest>();
-            activeRequest = opened;
+            abortRequest = () -> opened.thenAccept(HttpClientRequest::reset);
             checkActive(result);
             var transport = acquireTransport();
             try {
                 var request = await(transport.streams.request(options).onSuccess(opened::complete));
                 checkActive(result);
                 R value = action.run(request);
-                activeRequest = null;
+                abortRequest = null;
                 return value;
             } finally {
                 releaseTransport(transport);
             }
         }
 
+        private long download(Cid cid, OutputStream output) throws IOException {
+            var request = new HttpPost(rpcBase + "cat?arg=" + URLEncoder.encode(cid.toString(), UTF_8));
+            bearerToken.ifPresent(token -> request.setHeader("Authorization", "Bearer " + token));
+            abortRequest = request::cancel;
+            checkActive(result);
+            var transport = acquireTransport();
+            try (var response = transport.downloads.executeOpen(null, request, null)) {
+                try {
+                    return copyFile(cid, output, response, result);
+                } catch (IOException | RuntimeException failure) {
+                    // Abort before closing the response so a failed destination does not drain the body.
+                    request.cancel();
+                    throw failure;
+                }
+            } finally {
+                abortRequest = null;
+                releaseTransport(transport);
+            }
+        }
+
         private void abort() {
-            var opened = activeRequest;
-            if (opened != null) {
-                opened.thenAccept(HttpClientRequest::reset);
+            var cancel = abortRequest;
+            if (cancel != null) {
+                cancel.run();
             }
         }
     }
@@ -531,49 +576,51 @@ public class KuboClient {
         }
     }
 
-    private long copyFile(Cid cid, OutputStream output, HttpClientRequest request, CompletableFuture<Long> result)
-            throws IOException, InterruptedException {
-        var reply = await(request.send().map(StreamResponse::new));
-        int status = reply.http.statusCode();
+    private static long copyFile(Cid cid, OutputStream output, ClassicHttpResponse reply, CompletableFuture<?> result)
+            throws IOException {
+        HttpEntity entity = reply.getEntity();
+        InputStream input = entity == null ? InputStream.nullInputStream() : entity.getContent();
+        int status = reply.getCode();
         if (status != 200) {
-            if (status == 500 && new String(reply.readPrefix(4096), UTF_8).contains("ipld: could not find " + cid)) {
+            if (status == 500 && new String(input.readNBytes(4096), UTF_8).contains("ipld: could not find " + cid)) {
                 throw new NoSuchElementException("IPFS file not found: " + cid);
             }
             throw new KuboRequestException("cat", status);
         }
 
         // Kubo sends its expected file size separately from the HTTP framing for streamed responses.
-        String length = reply.http.getHeader("X-Content-Length");
+        var length = reply.getFirstHeader("X-Content-Length");
         long size;
         try {
-            size = Long.parseLong(length == null ? reply.http.getHeader("Content-Length") : length);
+            size = length == null ? (entity == null ? -1 : entity.getContentLength()) : Long.parseLong(length.getValue());
         } catch (NumberFormatException failure) {
             throw new IOException("Kubo cat did not return a valid file size", failure);
         }
         if (size < 0) {
             throw new IOException("Kubo cat did not return a valid file size");
         }
+        byte[] buffer = new byte[16 * 1024];
         long written = 0;
-        boolean closed = false;
-        try {
-            for (Buffer chunk; (chunk = reply.next()) != null;) {
-                checkActive(result);
-                byte[] bytes = chunk.getBytes();
-                output.write(bytes);
-                written += bytes.length;
+        while (true) {
+            checkActive(result);
+            int count;
+            try {
+                count = input.read(buffer);
+            } catch (IOException failure) {
+                throw new IOException("Kubo response ended prematurely", failure);
             }
-        } catch (IOException failure) {
-            // A proxy can close the socket after the last body byte, before the end callback.
-            if (written != size || !(failure.getCause() instanceof io.vertx.core.http.HttpClosedException)) {
-                throw failure;
+            if (count < 0) {
+                break;
             }
-            closed = true;
+            checkActive(result);
+            output.write(buffer, 0, count);
+            written += count;
         }
-        try {
-            reply.checkTrailer("cat");
-        } catch (RuntimeException failure) {
-            if (!closed) {
-                throw failure;
+        if (entity != null) {
+            var trailers = entity.getTrailers();
+            if (trailers != null
+                    && trailers.get().stream().anyMatch(header -> "X-Stream-Error".equalsIgnoreCase(header.getName()))) {
+                throw new StreamException("cat");
             }
         }
         if (written != size) {
@@ -582,12 +629,7 @@ public class KuboClient {
         return written;
     }
 
-    /**
-     * Drain the socket into a bounded buffer while the caller reads on a worker.
-     * A small fetch window lets a peer that finishes and closes (nginx {@code keepalive_timeout 0} during the
-     * HTTPS CA rotation) discard the tail still sitting in the TLS stack. The budget covers the rotation
-     * fixture's 4 MiB transfer without pausing the socket, and caps memory for larger streams.
-     */
+    /** Buffers HTTP responses for upload and directory requests while the caller reads on a worker. */
     private static final class StreamResponse {
         private static final int BUFFER_BUDGET = 8 * 1024 * 1024;
 

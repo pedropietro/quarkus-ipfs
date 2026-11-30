@@ -10,7 +10,11 @@ prepare_rotation() {
             host=wrong-host
         fi
         openssl req -new -key "$certificates/server.key" -subj "/CN=$host" -out "$rotation/$name/server.csr"
-        printf 'subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\n' "$host" >"$rotation/$name/server.ext"
+        local san="DNS:$host"
+        if [[ "$name" == next ]]; then
+            san+=",DNS:kubo-diagnostic"
+        fi
+        printf 'subjectAltName=%s\nextendedKeyUsage=serverAuth\n' "$san" >"$rotation/$name/server.ext"
         openssl x509 -req -in "$rotation/$name/server.csr" \
             -CA "$certificates/untrusted.pem" -CAkey "$certificates/untrusted.key" -CAcreateserial \
             -days 2 -extfile "$rotation/$name/server.ext" -out "$rotation/$name/server.pem"
@@ -23,20 +27,20 @@ prepare_rotation() {
 }
 
 verify_rotation() {
-    local certificates=$1 round rounds=${KUBO_ROTATION_ROUNDS:-1}
+    local certificates=$1 variant=${2:-rotation} round rounds=${KUBO_ROTATION_ROUNDS:-1}
     if [[ ! "$rounds" =~ ^[1-9][0-9]?$ ]]; then
         printf 'KUBO_ROTATION_ROUNDS must be between 1 and 99.\n' >&2
         return 1
     fi
     for (( round=1; round<=rounds; round++ )); do
         switch_proxy_certificate "$certificates/rotation" old
-        verify_rotation_round "$certificates" "$work/rotation-client-$round"
-        printf 'Kubo CA rotation passed (%s %d/%d).\n' "$mode" "$round" "$rounds"
+        verify_rotation_round "$certificates" "$work/$variant-client-$round" "$variant"
+        printf 'Kubo CA %s passed (%s %d/%d).\n' "$variant" "$mode" "$round" "$rounds"
     done
 }
 
 verify_rotation_round() {
-    local certificates=$1 coordination=$2 status attempt
+    local certificates=$1 coordination=$2 variant=${3:-rotation} status attempt
     mkdir -p "$coordination"
     cp -- "$certificates/ca.pem" "$coordination/ca.pem"
     local reload_args=()
@@ -46,7 +50,8 @@ verify_rotation_round() {
     fi
     start_app "$app" "$mode" "$artifact" --network "$network" "${reload_args[@]}" \
         --mount "type=bind,src=$coordination,dst=/rotation" \
-        -e KUBO_TEST_CA=/rotation/ca.pem -e KUBO_TEST_EXPECT=rotation \
+        -e KUBO_TEST_CA=/rotation/ca.pem -e KUBO_TEST_EXPECT=rotation -e "KUBO_TEST_ROTATION_VARIANT=$variant" \
+        -e "KUBO_TEST_LARGE_ROTATION=$reactor" \
         -e QUARKUS_IPFS_KUBO_TIMEOUT=60s -e QUARKUS_IPFS_KUBO_API_URL=https://kubo-proxy:9443 \
         -e QUARKUS_IPFS_KUBO_BEARER_TOKEN=central-consumer-test
 
@@ -54,6 +59,16 @@ verify_rotation_round() {
     if [[ "$rotation_mode" == automatic ]]; then
         expect_readiness UP 200
         echo 'HTTPS readiness is UP with the original CA.'
+    fi
+    if [[ "$variant" == control ]]; then
+        sleep 2
+        expect_readiness UP 200
+        touch "$coordination/unchanged-trust"
+        status=$(timeout --kill-after=10s 90s docker wait "$app")
+        docker logs "$app"
+        test "$status" = 0
+        docker rm -v "$app" >/dev/null
+        return
     fi
     replace_trust_store "$certificates/untrusted.pem" "$coordination"
     if [[ "$rotation_mode" == automatic ]]; then

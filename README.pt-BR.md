@@ -169,7 +169,7 @@ bash integration-tests/src/test/scripts/kubo-ci.sh native integration-tests/targ
 
 ### Leitura de arquivo UnixFS em streaming pelo Kubo
 
-Com o bean CDI opcional `KuboClient` habilitado, use `writeFile(cid, output)` para ler um arquivo UnixFS em streaming. A aplicação gerencia o `OutputStream` e aguarda o futuro antes de fechá-lo. O futuro retorna o número de bytes gravados. Prazo excedido, cancelamento ou erro de E/S podem deixar uma saída parcial. O cliente libera a resposta HTTP ao atingir o prazo ou ao cancelar a operação. Uma escrita em curso em um destino que ignora interrupções pode terminar após a falha do futuro. Um fechamento do soquete depois de todos os bytes anunciados ainda conclui com sucesso. Um chamador lento mantém a leitura até 8 MiB em buffer; um restante maior pode se perder se o par fechar a conexão enquanto o soquete está pausado.
+Com o bean CDI opcional `KuboClient` habilitado, use `writeFile(cid, output)` para ler um arquivo UnixFS em streaming. A aplicação gerencia o `OutputStream` e aguarda o futuro antes de fechá-lo. O futuro retorna o número de bytes gravados. Prazo excedido, cancelamento ou erro de E/S podem deixar uma saída parcial. O cliente libera a resposta HTTP ao atingir o prazo ou ao cancelar a operação. Uma escrita em curso em um destino que ignora interrupções pode terminar após a falha do futuro. O cliente copia o corpo em blocos de 16 KiB. O futuro só conclui com sucesso após o encerramento HTTP válido, a leitura da quantidade anunciada de bytes e a verificação dos trailers.
 
 ```java
 try (var output = Files.newOutputStream(destination)) {
