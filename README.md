@@ -219,13 +219,14 @@ bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/ta
 
 ### Verify UnixFS with Kubo
 
-Build the integration-test JAR with the JVM command above and start a fresh copy of the application.
+Build the integration-test JAR with the JVM command above. Start a fresh instance with a 64 MiB HTTP request body limit.
 
 ```sh
-java -jar integration-tests/target/quarkus-app/quarkus-run.jar
+QUARKUS_HTTP_LIMITS_MAX_BODY_SIZE=64M \
+  java -jar integration-tests/target/quarkus-app/quarkus-run.jar
 ```
 
-Set the application HTTP request limit to at least 64 MiB for the nested UnixFS fixture. In another terminal, start Kubo offline and run the block exchange from the repository root.
+In another terminal, start Kubo offline and run the block exchange from the repository root.
 
 ```sh
 docker run --rm -d --network none --name quarkus-ipfs-kubo --entrypoint sh ipfs/kubo:v0.43.1 -ec '

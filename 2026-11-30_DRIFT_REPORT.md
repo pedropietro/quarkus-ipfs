@@ -1,6 +1,8 @@
 # Relatório de divergências EGM — 30/11/2026
 
-> Registro histórico da revisão 821d188. Os links de código apontam para essa revisão. Os caminhos e números de linha dos READMEs identificam trechos do patch original 8390666.
+[Resultado da revisão pós-merge do PR #58](#revisão-pós-merge-do-pr-58)
+
+> As seções históricas registram a revisão `821d188`. Os links de código dessas seções apontam para essa revisão. Os caminhos e números de linha dos READMEs identificam trechos do patch original `8390666`.
 
 A revisão estática comparou os 29 READMEs com as fontes Java, a configuração da extensão e os POMs atuais. **Os 17 achados anteriores continuam resolvidos na documentação. Nenhuma nova divergência foi detectada.** [Relatório anterior](./2026-11-29_DRIFT_REPORT.md#revalidação-dos-17-achados)
 
@@ -141,3 +143,23 @@ Nenhuma divergência detectada.
 ## runtime/src/README.md
 
 Nenhuma divergência detectada.
+
+## Revisão pós-merge do PR #58
+
+A revisão EGM final comparou os 29 READMEs com as fontes, a configuração Maven, os scripts de integração e os workflows da `main` em `3ee023c`. **As duas lacunas de verificação continuam resolvidas. Nenhuma nova divergência foi detectada.**
+
+### README.md
+
+- **Revalidado.** O exemplo de UnixFS com Kubo inicia o JAR com `QUARKUS_HTTP_LIMITS_MAX_BODY_SIZE=64M`, o mesmo limite usado no cenário automatizado. [Guia em inglês](./README.md#verify-unixfs-with-kubo) · [Script de integração](./integration-tests/src/test/scripts/kubo-unixfs.sh#L30)
+
+### README.pt-BR.md
+
+- **Revalidado.** O comando em português aplica o limite de 64 MiB ao iniciar a aplicação. O cenário envia um arquivo de 43,75 MiB. A sintaxe dos comandos de inicialização dos dois guias passou na verificação com `bash -n`. [Guia em pt-BR](./README.pt-BR.md#teste-de-unixfs-com-kubo)
+
+### runtime/src/main/java/io/quarkiverse/ipfs/runtime/graal/README.md
+
+- **Revalidado.** O comando indicado usa `-Dnative`, que ativa o perfil `native-image` da aplicação de integração. O passo que substitui os provedores DNS está condicionado ao build nativo ou à geração de fontes nativas. [README do pacote](./runtime/src/main/java/io/quarkiverse/ipfs/runtime/graal/README.md#verificação) · [Condição do passo de build](./deployment/src/main/java/io/quarkiverse/ipfs/deployment/IpfsNativeProcessor.java#L31)
+
+### Validação dos links
+
+A revisão final revalidou os 150 links internos dos READMEs e os 9 dos relatórios, incluindo as âncoras. Na revisão anterior, as dez URLs externas dos READMEs responderam com HTTP 200.

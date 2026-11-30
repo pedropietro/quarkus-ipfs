@@ -18,4 +18,4 @@ O pacote fornece um substituto inativo para provedores de configuração do dnsj
 
 ## Verificação
 
-Na raiz do repositório, execute `./mvnw.cmd -B clean verify -DskipITs=false` no Windows ou `bash ./mvnw -B clean verify -DskipITs=false` no Linux e no macOS.
+Para exercitar a substituição dos provedores DNS, execute o build e os testes de integração com `-Dnative` em Linux com Docker. [Comando de validação nativa](../../../../../../../../../README.pt-BR.md#validação-da-extensão)
