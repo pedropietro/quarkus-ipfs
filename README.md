@@ -17,6 +17,10 @@
 
 Quarkus IPFS embeds a Peergos Nabu node in a Quarkus application. Inject CDI services to store and retrieve blocks by CID, manage peers, and work with DAGs and IPNS. The extension is experimental.
 
+## 0.12.1
+
+- Kubo downloads require a valid HTTP ending, the advertised byte count and a clean trailer. A missing terminal chunk fails even when all payload bytes arrive.
+
 ## 0.12.0
 
 - Multi-block UnixFS files use the Kubo 0.43 DAG-PB encoding, including an empty link name. The same bytes get the same root CID from `DagService.addFile(InputStream)` and `KuboClient.addFile`. A file of at most one chunk stays a raw block, and its CID is unchanged. Re-importing a multi-block file stored by 0.11.0 or earlier can yield a new root CID. Existing blocks remain readable.
@@ -53,7 +57,7 @@ Add this dependency under `<dependencies>` in your application's `pom.xml`.
 <dependency>
     <groupId>io.github.pedropietro</groupId>
     <artifactId>quarkus-ipfs</artifactId>
-    <version>0.12.0</version>
+    <version>0.12.1</version>
 </dependency>
 ```
 
@@ -206,7 +210,7 @@ It checks publication and resolution in both directions, including a V2-only rec
 
 ```sh
 bash integration-tests/src/test/scripts/kubo-ipns.sh jvm integration-tests/target/quarkus-app
-bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.12.0-runner
+bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.12.1-runner
 ```
 
 ### Verify UnixFS with Kubo
