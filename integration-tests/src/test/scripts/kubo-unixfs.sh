@@ -25,9 +25,14 @@ if (( $# > 0 )); then
     docker network create --internal "$network" >/dev/null
     docker run -d --name "$KUBO_CONTAINER" --network "$network" --entrypoint sh "$kubo_image" -ec '
         ipfs init --profile=test
+        ipfs config Addresses.API /ip4/0.0.0.0/tcp/5001
+        ipfs config Import.UnixFSChunker size-131072
+        ipfs config --json Import.UnixFSFileMaxLinks 64
         exec ipfs daemon --offline
     ' >/dev/null
-    start_app "$app" "$mode" "$artifact" --network "$network" -e QUARKUS_HTTP_LIMITS_MAX_BODY_SIZE=64M
+    start_app "$app" "$mode" "$artifact" --network "$network" \
+        -e QUARKUS_HTTP_LIMITS_MAX_BODY_SIZE=64M \
+        -e "QUARKUS_IPFS_KUBO_API_URL=http://$KUBO_CONTAINER:5001" -e QUARKUS_IPFS_KUBO_TIMEOUT=PT120S
     await_ready kubo_ready "$KUBO_CONTAINER"
     await_ready docker exec "$app" curl --fail --silent --max-time 1 "$QUARKUS_URL/ipfs/node/peer-id"
 else
@@ -97,24 +102,49 @@ kubo cat "/ipfs/$quarkus_dir/payload.bin" >"$work/read-by-kubo-dir.bin"
 cmp "$work/quarkus.bin" "$work/read-by-kubo-dir.bin"
 printf 'Quarkus -> Kubo: nested file and directory entry matched.\n'
 
-# DagService and Kubo must agree on the root CID, not only on the bytes read back.
+# Compare both extension import paths against the same explicit Kubo CLI options.
 compare_add_cid() {
     local label=$1 file=$2
-    local embedded kubo_cid
+    local embedded kubo_cid client_cid
     embedded=$(request --max-time 180 -X POST -H 'Content-Type: application/octet-stream' --upload-file - \
         "$QUARKUS_URL/unixfs/file/stream" <"$file")
     docker cp "$file" "$KUBO_CONTAINER:/tmp/cid-fixture.bin"
     kubo_cid=$(kubo add -Q --pin=false --cid-version=1 --raw-leaves=true --chunker=size-262144 \
-        --hash=sha2-256 --max-file-links=174 /tmp/cid-fixture.bin)
-    test "$embedded" = "$kubo_cid"
+        --hash=sha2-256 --max-file-links=174 --trickle=false /tmp/cid-fixture.bin)
+    if [[ "$embedded" != "$kubo_cid" ]]; then
+        printf 'CID mismatch (%s): DagService=%s ipfs add=%s\n' "$label" "$embedded" "$kubo_cid" >&2
+        return 1
+    fi
+    if [[ -n "$app" ]]; then
+        client_cid=$(request --max-time 180 -X POST -H 'Content-Type: application/octet-stream' --upload-file - \
+            "$QUARKUS_URL/kubo/file?pin=false" <"$file")
+        if [[ "$client_cid" != "$kubo_cid" ]]; then
+            printf 'CID mismatch (%s): KuboClient=%s ipfs add=%s\n' "$label" "$client_cid" "$kubo_cid" >&2
+            return 1
+        fi
+    fi
     printf 'CID match (%s): %s\n' "$label" "$embedded"
 }
 
-dd if=/dev/urandom of="$work/over-256k.bin" bs=262144 count=1 status=none
-dd if=/dev/urandom of="$work/over-256k-tail.bin" bs=123 count=1 status=none
-cat "$work/over-256k.bin" "$work/over-256k-tail.bin" >"$work/over.bin"
-compare_add_cid 'above 256 KiB' "$work/over.bin"
-compare_add_cid 'nested links' "$work/quarkus.bin"
+truncate -s 0 "$work/empty.bin"
+truncate -s 262144 "$work/exact.bin"
+compare_add_cid 'empty' "$work/empty.bin"
+compare_add_cid 'exactly 256 KiB' "$work/exact.bin"
+if [[ -n "$app" ]]; then
+    # With its 128 KiB default, Kubo splits the last 256 KiB fixture into two blocks.
+    default_cid=$(kubo add -Q --pin=false --cid-version=1 /tmp/cid-fixture.bin)
+    explicit_cid=$(kubo add -Q --pin=false --cid-version=1 --chunker=size-262144 /tmp/cid-fixture.bin)
+    test "$default_cid" != "$explicit_cid"
+    printf 'Kubo default chunker (128 KiB) produced a different CID from the pinned 256 KiB profile.\n'
+fi
+truncate -s 262267 "$work/over.bin"
+compare_add_cid '256 KiB + 123 bytes' "$work/over.bin"
+for chunks in 173 174; do
+    truncate -s "$((chunks * 262144))" "$work/boundary.bin"
+    compare_add_cid "$chunks chunks" "$work/boundary.bin"
+done
+compare_add_cid '175 chunks' "$work/quarkus.bin"
+
 
 compare_directory Nabu root "$quarkus_dir"
 compare_directory Nabu empty "$quarkus_empty"

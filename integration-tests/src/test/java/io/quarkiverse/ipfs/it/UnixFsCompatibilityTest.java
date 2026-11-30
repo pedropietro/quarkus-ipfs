@@ -46,8 +46,8 @@ class UnixFsCompatibilityTest {
     private static final String LAST_CHUNK = "0155122002638e28fcfa132a6f6e9ae64e7457a09145f45d4d90ac574bb552d2f2173531";
 
     private static final int MAX_LINKS = 174;
-    private static final String ZERO_CHUNK_LINK = "122a0a24015512208a39d2abd3999ab73c34db2476849cddf303ce389b35826850f9a700589b4a9018808010";
-    private static final String OLD_FLAT_CID = "bafybeig6edlgzdvnfikpksdvx4hlhavi32wbsk25ije7rcojp2razbwt6i";
+    static final String ZERO_CHUNK_LINK = "122a0a24015512208a39d2abd3999ab73c34db2476849cddf303ce389b35826850f9a700589b4a9018808010";
+    static final String OLD_FLAT_CID = "bafybeig6edlgzdvnfikpksdvx4hlhavi32wbsk25ije7rcojp2razbwt6i";
 
     static final String LEGACY_FILE_BLOCK = "12260a24" + FIRST_CHUNK + "12260a24" + LAST_CHUNK + "0a06080120fb8010";
     static final String LEGACY_DIRECTORY_BLOCK = "122d0a24" + FIRST_CHUNK + "12057a2e62696e122d0a24" + LAST_CHUNK
