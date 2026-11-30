@@ -60,6 +60,13 @@ public class KuboSmokeTest implements QuarkusApplication {
         void verify() throws Exception;
     }
 
+    @Inject
+    Instance<RpcPolicyCheck> rpcPolicy;
+
+    interface RpcPolicyCheck {
+        void verify() throws Exception;
+    }
+
     interface DirectoryPolicyCheck {
         void verify() throws Exception;
     }
@@ -80,6 +87,10 @@ public class KuboSmokeTest implements QuarkusApplication {
         // The configured swarm port must be available throughout the Kubo-only test.
         try (var listener = new ServerSocket(4001, 1, InetAddress.getByName("127.0.0.1"))) {
             String scenario = System.getenv("KUBO_TEST_EXPECT");
+            if ("rpc-policy".equals(scenario)) {
+                rpcPolicy.get().verify();
+                return 0;
+            }
             if ("directory-policy".equals(scenario)) {
                 directoryPolicy.get().verify();
                 verifyMetrics(scenario);

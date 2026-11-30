@@ -34,9 +34,12 @@ verify_https() {
 
     run_https_consumer success kubo-proxy rpc ca.pem
     if [[ "$directory_policy" == true ]]; then
-        verify_directory_policy
+        run_local_policy_check directory-policy
     fi
     if [[ "$scenario" == kubo-https ]]; then
+        if [[ "$reactor" == true ]]; then
+            run_local_policy_check rpc-policy
+        fi
         run_https_consumer unauthenticated kubo-proxy rpc ca.pem ''
         APP_MAX_HEAP=64m run_https_consumer streaming kubo-proxy rpc ca.pem
         if [[ "$directory_listing" == true ]]; then
@@ -68,11 +71,11 @@ verify_https() {
     echo 'Kubo HTTPS proxy checks passed. The redirect target received no requests.'
 }
 
-verify_directory_policy() {
-    local status
+run_local_policy_check() {
+    local expected=$1 status
     start_app "$app" "$mode" "$artifact" --network "$network" \
         --mount "type=bind,src=$work/https/ca.pem,dst=/fixture-ca.pem,readonly" \
-        -e KUBO_TEST_CA=/fixture-ca.pem -e KUBO_TEST_EXPECT=directory-policy -e "KUBO_EXPECT_METRICS=$metrics" \
+        -e KUBO_TEST_CA=/fixture-ca.pem -e "KUBO_TEST_EXPECT=$expected" -e "KUBO_EXPECT_METRICS=$metrics" \
         -e QUARKUS_IPFS_KUBO_TLS_CONFIGURATION_NAME= -e QUARKUS_IPFS_KUBO_TIMEOUT=4s \
         -e QUARKUS_IPFS_KUBO_API_URL=http://127.0.0.1:19080 \
         -e QUARKUS_IPFS_KUBO_BEARER_TOKEN=central-consumer-test
