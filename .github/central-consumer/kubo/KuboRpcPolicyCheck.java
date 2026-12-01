@@ -99,7 +99,14 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
                 ? kubo.addFile(new ByteArrayInputStream(new byte[] { 1 }), false)
                 : kubo.listDirectory(DIRECTORY_CID);
         try {
-            await(bodySent);
+            try {
+                await(bodySent);
+            } catch (IOException timeout) {
+                if (peer.isDone()) {
+                    peer.get();
+                }
+                throw timeout;
+            }
             switch (wire) {
                 case EXACT_LIMIT -> {
                     if (result.isDone()) {
@@ -133,10 +140,14 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
         try (var socket = server.accept()) {
             socket.setSoTimeout(WAIT_SECONDS * 1000);
             var input = new BufferedInputStream(socket.getInputStream());
-            readRequest(input, rpc);
+            var request = readRequest(input, rpc.path);
             if (rpc == Rpc.ADD) {
-                while (readUploadChunk(input)) {
-                    // Read the multipart body before reporting an upload result.
+                if (request.contentLength() >= 0) {
+                    input.skipNBytes(request.contentLength());
+                } else {
+                    while (readUploadChunk(input)) {
+                        // Read the multipart body before reporting an upload result.
+                    }
                 }
             }
             var output = socket.getOutputStream();
@@ -236,7 +247,7 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
             try (var socket = server.accept()) {
                 socket.setSoTimeout(WAIT_SECONDS * 1000);
                 var input = new BufferedInputStream(socket.getInputStream());
-                proxyPort.complete(readRequest(input, Rpc.ADD.path));
+                proxyPort.complete(readRequest(input, Rpc.ADD.path).proxyPort());
                 if (!readUploadChunk(input)) {
                     throw new AssertionError("Expected a multipart preamble");
                 }
@@ -423,27 +434,30 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
     }
 
 
-    private static void readRequest(InputStream input, Rpc rpc) throws IOException {
-        readRequest(input, rpc.path);
+    private record RequestFraming(int proxyPort, long contentLength) {
     }
 
-    private static int readRequest(InputStream input, String path) throws IOException {
+    private static RequestFraming readRequest(InputStream input, String path) throws IOException {
         if (!line(input).startsWith("POST " + path)) {
             throw new IOException("Unexpected RPC. Expected " + path);
         }
         boolean authenticated = false;
         int proxyPort = -1;
+        long contentLength = -1;
+        String lengthHeader = "Content-Length:";
         String portHeader = "X-Fixture-Frontend-Port:";
         for (String header; !(header = line(input)).isEmpty();) {
             authenticated |= header.equalsIgnoreCase("Authorization: Bearer central-consumer-test");
             if (header.regionMatches(true, 0, portHeader, 0, portHeader.length())) {
                 proxyPort = Integer.parseInt(header.substring(portHeader.length()).trim());
+            } else if (header.regionMatches(true, 0, lengthHeader, 0, lengthHeader.length())) {
+                contentLength = Long.parseLong(header.substring(lengthHeader.length()).trim());
             }
         }
         if (!authenticated) {
             throw new IOException("Missing fixture authorization");
         }
-        return proxyPort;
+        return new RequestFraming(proxyPort, contentLength);
     }
 
     private static boolean readUploadChunk(InputStream input) throws IOException {
