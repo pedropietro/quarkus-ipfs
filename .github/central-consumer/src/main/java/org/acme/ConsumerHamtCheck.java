@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
@@ -19,6 +20,13 @@ class ConsumerHamtCheck implements ConsumerSmokeTest.HamtCheck {
 
     @Inject
     DagService dag;
+
+    @Inject
+    Instance<LookupCheck> lookup;
+
+    interface LookupCheck {
+        void verify(Path fixture, String root, String fanout) throws Exception;
+    }
 
     @Override
     public void verify(Path fixture) throws Exception {
@@ -54,5 +62,9 @@ class ConsumerHamtCheck implements ConsumerSmokeTest.HamtCheck {
         }
         System.out.printf("Maven Central consumer HAMT fanout=%s shardLevels=%s matched ipfs ls for %d Unicode name/CID pairs.%n",
                 fanout, Files.readString(sample.resolve("depth")).strip(), actual.size());
+        var lookupFixture = sample.resolve("lookup.tsv");
+        if (lookup.isResolvable() || Files.exists(lookupFixture)) {
+            lookup.get().verify(lookupFixture, root, fanout);
+        }
     }
 }
