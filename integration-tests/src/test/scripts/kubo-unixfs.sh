@@ -206,14 +206,15 @@ copy_hamt_shards() {
     fi
 }
 
-docker exec -i "$KUBO_CONTAINER" sh -ec '
-    mkdir -p "/tmp/hamt/subdiretório"
-    cd /tmp/hamt
-    for i in $(seq 1 80); do
-        printf "payload %s\n" "$i" >"ação 世界 🐘 $i.txt"
-    done
-    printf "nested file\n" >"subdiretório/arquivo.txt"
-'
+# Send filenames as UTF-8 bytes across Docker hosts.
+docker exec -i "$KUBO_CONTAINER" sh -es <<'HAMT_FIXTURE'
+mkdir -p "/tmp/hamt/subdiretório"
+cd /tmp/hamt
+for i in $(seq 1 80); do
+    printf "payload %s\n" "$i" >"ação 世界 🐘 $i.txt"
+done
+printf "nested file\n" >"subdiretório/arquivo.txt"
+HAMT_FIXTURE
 for fanout in 8 256; do
     hamt_root=$(kubo add -Q --recursive --pin=false --cid-version=1 --max-directory-links=4 \
         --max-hamt-fanout="$fanout" /tmp/hamt)
