@@ -215,6 +215,13 @@ for i in $(seq 1 80); do
 done
 printf "nested file\n" >"subdiretório/arquivo.txt"
 HAMT_FIXTURE
+{
+    for i in $(seq 1 80); do
+        printf 'ação 世界 🐘 %s.txt\n' "$i"
+    done
+    printf 'subdiretório\n'
+} | LC_ALL=C sort >"$work/hamt-names-expected"
+
 for fanout in 8 256; do
     hamt_root=$(kubo add -Q --recursive --pin=false --cid-version=1 --max-directory-links=4 \
         --max-hamt-fanout="$fanout" /tmp/hamt)
@@ -238,10 +245,8 @@ for fanout in 8 256; do
     kubo ls --size=false --resolve-type=false "/ipfs/$hamt_root" | LC_ALL=C sort >"$work/hamt-cli"
     request "$QUARKUS_URL/unixfs/directory/$hamt_root/entries" | LC_ALL=C sort >"$work/hamt-api"
     diff -u "$work/hamt-cli" "$work/hamt-api"
-    test "$(wc -l <"$work/hamt-cli")" -eq 81
-    grep -Fq ' ação 世界 🐘 80.txt' "$work/hamt-cli"
-    grep -Fq ' subdiretório' "$work/hamt-cli"
     cut -d' ' -f2- "$work/hamt-cli" | LC_ALL=C sort >"$work/hamt-names-cli"
+    diff -u "$work/hamt-names-expected" "$work/hamt-names-cli"
     request "$QUARKUS_URL/unixfs/directory/$hamt_root" | LC_ALL=C sort >"$work/hamt-names-api"
     diff -u "$work/hamt-names-cli" "$work/hamt-names-api"
     printf 'Kubo HAMT (fanout %s, %s shard levels): 81 Unicode name/CID pairs matched ipfs ls.\n' \
