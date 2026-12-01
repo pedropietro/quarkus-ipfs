@@ -11,7 +11,7 @@ mkdir -p "$logs"
 printf 'Kubo image: %s\n' "$kubo_image"
 
 failed=0
-for scenario in unixfs ipns http; do
+for scenario in unixfs hamt-bitswap ipns http; do
     printf '\n=== %s Kubo interoperability (%s) ===\n' "$scenario" "$mode"
     if ! bash "$scripts/kubo-$scenario.sh" "$mode" "$artifact" 2>&1 | tee "$logs/kubo-$scenario.log"; then
         printf 'Kubo interoperability failed: %s (%s)\n' "$scenario" "$mode" >&2

@@ -17,6 +17,7 @@
 package io.quarkiverse.ipfs.it;
 
 import java.util.NoSuchElementException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -36,6 +37,7 @@ import jakarta.ws.rs.core.Response;
 import io.ipfs.cid.Cid;
 import io.quarkiverse.ipfs.runtime.BlockService;
 import io.quarkiverse.ipfs.runtime.IpfsClient;
+import io.quarkiverse.ipfs.runtime.SwarmService;
 
 @Path("/ipfs")
 @ApplicationScoped
@@ -46,6 +48,9 @@ public class IpfsResource {
 
     @Inject
     BlockService blockService;
+
+    @Inject
+    SwarmService swarm;
 
     @GET
     @Produces(MediaType.TEXT_PLAIN)
@@ -58,6 +63,13 @@ public class IpfsResource {
     @Produces(MediaType.TEXT_PLAIN)
     public String peerId() {
         return ipfsClient.getNode().node.getPeerId().toBase58();
+    }
+
+    @POST
+    @Path("/node/peers")
+    @Consumes(MediaType.TEXT_PLAIN)
+    public CompletableFuture<Void> connectPeer(String address) {
+        return swarm.connect(address);
     }
 
     @POST

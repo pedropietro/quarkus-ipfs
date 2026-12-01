@@ -19,6 +19,20 @@ expected_hamt_names() {
     printf 'subdiretório\n'
 }
 
+resolve_name() {
+    printf '/ipfs/%s/%s\n' "$1" "$2" | docker exec -i "$KUBO_CONTAINER" sh -c '
+        IFS= read -r path
+        ipfs --timeout=70s resolve "$path"
+    '
+}
+
+lookup_name() {
+    local cid=$1 name=$2
+    shift 2
+    printf '%s' "$name" | request --get --data-urlencode 'name@-' "$@" \
+        "$QUARKUS_URL/unixfs/directory/$cid/entry"
+}
+
 # A link with only the hexadecimal bucket prefix points to a structural subshard.
 walk_hamt_shards() {
     local cid=$1 width=$2 visit=$3 depth=$4 children child
