@@ -104,7 +104,7 @@ elif [[ "$scenario" != block ]]; then
         cp -- "$fixture/kubo/KuboDirectoryPolicyCheck.java" "$work/src/main/java/org/acme/"
     fi
     if [[ "$paused_upload_https" == true ]]; then
-        cp -- "$fixture/kubo/KuboRpcPolicyCheck.java" "$work/src/main/java/org/acme/"
+        cp -- "$fixture/kubo/KuboRpcPolicyCheck.java" "$fixture/kubo/UploadProxyProbe.java" "$work/src/main/java/org/acme/"
         cat >> "$work/src/main/resources/application.properties" <<'PROPERTIES'
 quarkus.log.category."io.quarkiverse.ipfs.runtime.KuboClient".level=${KUBO_TEST_CLIENT_LOG_LEVEL:INFO}
 PROPERTIES
