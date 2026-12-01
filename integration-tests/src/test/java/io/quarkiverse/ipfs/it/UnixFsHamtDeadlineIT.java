@@ -12,6 +12,7 @@ import java.security.MessageDigest;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -35,6 +36,7 @@ import io.libp2p.core.crypto.KeyKt;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
 import io.quarkus.test.junit.QuarkusIntegrationTest;
+import io.restassured.response.Response;
 
 @QuarkusIntegrationTest
 @QuarkusTestResource(value = UnixFsHamtDeadlineIT.Provider.class, restrictToAnnotatedClass = true)
@@ -46,13 +48,13 @@ public class UnixFsHamtDeadlineIT {
     @ParameterizedTest(name = "single remote deadline, entries={0}")
     @ValueSource(booleans = { false, true })
     void deadlineIsSharedByAllRemoteShards(boolean entries) throws Exception {
-        try (var fixture = fixture("deadline-" + entries)) {
+        try (var fixture = fixture()) {
             var listing = list(fixture, entries);
-            fixture.first().awaitRequest();
+            fixture.first().awaitRequest(listing);
             // Spend part of the budget on the first remote shard, then stall the next one.
             CompletableFuture.delayedExecutor(3, TimeUnit.SECONDS).execute(fixture.first()::release);
-            fixture.second().awaitRequest();
-            assertEquals(504, listing.get(4, TimeUnit.SECONDS));
+            fixture.second().awaitRequest(listing);
+            assertEquals(504, listing.get(4, TimeUnit.SECONDS).statusCode());
             fixture.second().release();
             fixture.last().assertNotRequested();
         }
@@ -61,27 +63,29 @@ public class UnixFsHamtDeadlineIT {
     @ParameterizedTest(name = "cancel remote listing, entries={0}")
     @ValueSource(booleans = { false, true })
     void cancellationStopsBeforeTheNextRemoteShard(boolean entries) throws Exception {
-        try (var fixture = fixture("cancel-" + entries)) {
+        try (var fixture = fixture()) {
             var listing = list(fixture, entries);
-            fixture.first().awaitRequest();
+            fixture.first().awaitRequest(listing);
             given().delete(PROBE, fixture.root()).then().statusCode(204);
-            assertEquals(409, listing.get(2, TimeUnit.SECONDS));
+            assertEquals(409, listing.get(2, TimeUnit.SECONDS).statusCode());
             fixture.first().release();
             fixture.second().assertNotRequested();
         }
     }
 
-    private CompletableFuture<Integer> list(Fixture fixture, boolean entries) {
+    private CompletableFuture<Response> list(Fixture fixture, boolean entries) {
         return CompletableFuture.supplyAsync(() -> given().queryParam("entries", entries)
-                .post(PROBE, fixture.root()).statusCode());
+                .post(PROBE, fixture.root()));
     }
 
-    private Fixture fixture(String name) throws Exception {
+    private Fixture fixture() throws Exception {
         // Connect to the provider before starting the deadline. Only the root is preloaded locally.
         given().get("/ipfs/block/{cid}", remote.warmup).then().statusCode(200);
         var gates = List.of(new Gate(), new Gate(), new Gate());
         Cid[] children = new Cid[gates.size()];
-        byte[] digest = MessageDigest.getInstance("SHA-256").digest(name.getBytes(StandardCharsets.UTF_8));
+        // The packaged app uses FILE storage, so each run needs distinct remote blocks.
+        byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest(UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8));
         var leaf = new Cid(1, Cid.Codec.Raw, Multihash.Type.sha2_256, digest);
         // These names and their prefixes come from Kubo's fanout-8 fixture.
         var names = List.of("4entry-116", "7entry-63", "3entry-102");
@@ -90,6 +94,7 @@ public class UnixFsHamtDeadlineIT {
             int bitmap = 1 << (prefixedName.charAt(0) - '0');
             children[index] = remote.putShard(shard(bitmap, new Link(prefixedName, leaf)));
             remote.gates.put(children[index], gates.get(index));
+            given().get("/ipfs/block/{cid}/has", children[index].toString()).then().statusCode(200).body(is("false"));
         }
         byte[] root = shard(0b1011, new Link("0", children[0]), new Link("1", children[1]), new Link("3", children[2]));
         String cid = remote.putShard(root).toString();
@@ -117,8 +122,12 @@ public class UnixFsHamtDeadlineIT {
             return allowed;
         }
 
-        void awaitRequest() throws Exception {
-            requested.get(5, TimeUnit.SECONDS);
+        void awaitRequest(CompletableFuture<Response> listing) throws Exception {
+            Object first = CompletableFuture.anyOf(requested, listing).get(7, TimeUnit.SECONDS);
+            if (first instanceof Response response) {
+                throw new AssertionError("Listing finished before requesting its shard: "
+                        + response.statusCode() + " " + response.asString());
+            }
         }
 
         void assertNotRequested() {
@@ -168,7 +177,8 @@ public class UnixFsHamtDeadlineIT {
                     }, Optional.empty());
             try {
                 peer.start(true, false);
-                warmup = peer.blockstore.put(new byte[] { 41 }, Cid.Codec.Raw).orTimeout(5, TimeUnit.SECONDS).join().toString();
+                byte[] handshake = UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8);
+                warmup = peer.blockstore.put(handshake, Cid.Codec.Raw).orTimeout(5, TimeUnit.SECONDS).join().toString();
                 return Map.of("quarkus.ipfs.run-bitswap", "true",
                         "quarkus.ipfs.bootstrap-addresses", peer.node.listenAddresses().getFirst().toString(),
                         "quarkus.ipfs.directory-listing-timeout", "6s");

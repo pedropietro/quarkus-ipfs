@@ -50,6 +50,10 @@ public class UnixFsResourceTest {
         given().get("/unixfs/directory/{cid}", directory).then().statusCode(200).body(is("z.bin\na.bin"));
         given().get("/unixfs/directory/{cid}/entries", directory).then().statusCode(200)
                 .body(is(first + " z.bin\n" + last + " a.bin"));
+        given().queryParam("name", "a.bin").get("/unixfs/directory/{cid}/entry", directory)
+                .then().statusCode(200).body(is("/ipfs/" + last));
+        given().queryParam("name", "absent.bin").get("/unixfs/directory/{cid}/entry", directory)
+                .then().statusCode(404);
     }
 
     @Test
