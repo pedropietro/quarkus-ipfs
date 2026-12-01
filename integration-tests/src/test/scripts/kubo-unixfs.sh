@@ -54,20 +54,6 @@ request() {
 }
 
 
-resolve_name() {
-    printf '/ipfs/%s/%s\n' "$1" "$2" | docker exec -i "$KUBO_CONTAINER" sh -c '
-        IFS= read -r path
-        ipfs --timeout=70s resolve "$path"
-    '
-}
-
-lookup_name() {
-    local cid=$1 name=$2
-    shift 2
-    printf '%s' "$name" | request --get --data-urlencode 'name@-' "$@" \
-        "$QUARKUS_URL/unixfs/directory/$cid/entry"
-}
-
 compare_lookup() {
     local cid=$1 name=$2 expected actual
     expected=$(resolve_name "$cid" "$name")
