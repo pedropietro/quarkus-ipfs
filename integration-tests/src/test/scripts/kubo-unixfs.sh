@@ -52,6 +52,13 @@ request() {
     fi
 }
 
+store_unixfs_block() {
+    local cid=$1 stored
+    stored=$(kubo block get "$cid" </dev/null | request -H 'Content-Type: application/octet-stream' \
+        --data-binary @- "$QUARKUS_URL/unixfs/block/$cid")
+    test "$stored" = "$cid"
+}
+
 make_directory() {
     request -H 'Content-Type: text/plain; charset=UTF-8' --data-binary @- "$QUARKUS_URL/unixfs/directory"
 }
@@ -164,9 +171,7 @@ kubo_empty=$(kubo resolve "/ipfs/$kubo_dir/empty")
 kubo_nested=$(kubo resolve "/ipfs/$kubo_dir/nested")
 kubo_blocks=$(kubo refs -r -u "/ipfs/$kubo_dir")
 while IFS= read -r cid; do
-    stored=$(kubo block get "$cid" </dev/null | request -H 'Content-Type: application/octet-stream' \
-        --data-binary @- "$QUARKUS_URL/unixfs/block/$cid")
-    test "$stored" = "$cid"
+    store_unixfs_block "$cid"
 done <<<"$kubo_dir"$'\n'"$kubo_blocks"
 
 compare_directory Kubo root "$kubo_dir"
@@ -177,3 +182,81 @@ cmp "$work/kubo.bin" "$work/read-by-quarkus.bin"
 request "$QUARKUS_URL/unixfs/file/${kubo_file#/ipfs/}/stream" >"$work/streamed-by-quarkus.bin"
 cmp "$work/kubo.bin" "$work/streamed-by-quarkus.bin"
 printf 'Kubo -> Quarkus: nested file and directory entry matched.\n'
+
+expect_invalid_directory() {
+    local cid=$1 status
+    status=$(request --no-fail --output /dev/null --write-out '%{http_code}' "$QUARKUS_URL/unixfs/directory/$cid/entries")
+    test "$status" = 500
+}
+
+# Read the structural links from Kubo's DAG-JSON. The numeric prefix alone identifies a subshard.
+copy_hamt_shards() {
+    local cid=$1 width=$2 depth=$3 children child
+    store_unixfs_block "$cid"
+    if (( depth > deepest_shard )); then
+        deepest_shard=$depth
+    fi
+    children=$(kubo dag get --output-codec=dag-json "$cid" </dev/null |
+        sed 's/},{/}\n{/g' |
+        sed -nE 's/.*"Hash":\{"\/":"([^"]+)"\},"Name":"[0-9A-F]{'"$width"'}",.*/\1/p')
+    if [[ -n "$children" ]]; then
+        while IFS= read -r child; do
+            copy_hamt_shards "$child" "$width" "$((depth + 1))"
+        done <<<"$children"
+    fi
+}
+
+# Send filenames as UTF-8 bytes across Docker hosts.
+docker exec -i "$KUBO_CONTAINER" sh -es <<'HAMT_FIXTURE'
+mkdir -p "/tmp/hamt/subdiretório"
+cd /tmp/hamt
+for i in $(seq 1 80); do
+    printf "payload %s\n" "$i" >"ação 世界 🐘 $i.txt"
+done
+printf "nested file\n" >"subdiretório/arquivo.txt"
+HAMT_FIXTURE
+{
+    for i in $(seq 1 80); do
+        printf 'ação 世界 🐘 %s.txt\n' "$i"
+    done
+    printf 'subdiretório\n'
+} | LC_ALL=C sort >"$work/hamt-names-expected"
+
+for fanout in 8 256; do
+    hamt_root=$(kubo add -Q --recursive --pin=false --cid-version=1 --max-directory-links=4 \
+        --max-hamt-fanout="$fanout" /tmp/hamt)
+    width=1
+    if (( fanout == 8 )); then
+        # Ensure root-only storage fails for a real HAMT with subshards.
+        store_unixfs_block "$hamt_root"
+        expect_invalid_directory "$hamt_root"
+        printf 'DagService rejected a HAMT directory with a missing subshard.\n'
+    else
+        width=2
+    fi
+    deepest_shard=0
+    # Deliberately leave every named entry block in Kubo. DagService only needs the shard blocks.
+    copy_hamt_shards "$hamt_root" "$width" 1
+    if (( fanout == 8 )); then
+        test "$deepest_shard" -ge 3
+    fi
+
+    # Kubo enumerates HAMT shards in parallel, so compare the exact mappings independent of order.
+    kubo ls --size=false --resolve-type=false "/ipfs/$hamt_root" | LC_ALL=C sort >"$work/hamt-cli"
+    request "$QUARKUS_URL/unixfs/directory/$hamt_root/entries" | LC_ALL=C sort >"$work/hamt-api"
+    diff -u "$work/hamt-cli" "$work/hamt-api"
+    cut -d' ' -f2- "$work/hamt-cli" | LC_ALL=C sort >"$work/hamt-names-cli"
+    diff -u "$work/hamt-names-expected" "$work/hamt-names-cli"
+    request "$QUARKUS_URL/unixfs/directory/$hamt_root" | LC_ALL=C sort >"$work/hamt-names-api"
+    diff -u "$work/hamt-names-cli" "$work/hamt-names-api"
+    printf 'Kubo HAMT (fanout %s, %s shard levels): 81 Unicode name/CID pairs matched ipfs ls.\n' \
+        "$fanout" "$deepest_shard"
+done
+
+# DAG-PB Data encodes a HAMT with an unsupported hash, or a set bit with no link.
+for metadata in '\x0a\x06\x08\x05\x28\x01\x30\x08' '\x0a\x09\x08\x05\x12\x01\x01\x28\x22\x30\x08'; do
+    invalid_hamt=$(printf '%b' "$metadata" | kubo block put --cid-codec=dag-pb --mhtype=sha2-256)
+    store_unixfs_block "$invalid_hamt"
+    expect_invalid_directory "$invalid_hamt"
+done
+printf 'DagService rejected unsupported HAMT hash metadata and a bitmap/link mismatch.\n'

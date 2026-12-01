@@ -6,9 +6,11 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 
@@ -19,6 +21,7 @@ import org.eclipse.microprofile.context.ThreadContext;
 
 import io.ipfs.cid.Cid;
 import io.quarkiverse.ipfs.runtime.UnixFs.FileLink;
+import io.quarkiverse.ipfs.runtime.UnixFs.HamtLink;
 import io.smallrye.context.api.ManagedExecutorConfig;
 import io.smallrye.context.api.NamedInstance;
 
@@ -87,7 +90,7 @@ public class DagService {
                 .thenApply(Cid::toString);
     }
 
-    /** Return entry names in the order encoded in the directory. */
+    /** Return entry names in the directory's traversal order. */
     public CompletableFuture<List<String>> listDirectory(String dirCid) {
         return listDirectoryEntries(dirCid).thenApply(entries -> entries.stream().map(DirectoryEntry::name).toList());
     }
@@ -98,14 +101,50 @@ public class DagService {
 
     /**
      * List the direct entries of a UnixFS DAG-PB directory in its encoded order.
-     * The returned list is immutable and the child blocks do not need to be fetched.
+     * HAMT directories are traversed depth-first. The immutable result contains entry CIDs
+     * without fetching their blocks. Only the blocks that make up the directory are required.
      */
     public CompletableFuture<List<DirectoryEntry>> listDirectoryEntries(String dirCid) {
         return CompletableFuture.completedFuture(dirCid)
                 .thenCompose(cid -> dagBytes(Cid.decode(cid)))
-                .thenApplyAsync(data -> UnixFs.decode(data).directoryLinks().stream()
-                        .map(link -> new DirectoryEntry(link.name().toStringUtf8(), link.cid().toString()))
-                        .toList(), executor);
+                .thenComposeAsync(data -> directoryEntries(UnixFs.decode(data)), executor);
+    }
+
+    private CompletableFuture<List<DirectoryEntry>> directoryEntries(UnixFs.Node directory) {
+        if (directory.isHamtShard()) {
+            List<DirectoryEntry> entries = new ArrayList<>();
+            return readHamtShard(directory, directory.fanout(), Long.SIZE, entries, new HashSet<>())
+                    .thenApply(ignored -> List.copyOf(entries));
+        }
+        return CompletableFuture.completedFuture(directory.directoryLinks().stream()
+                .map(link -> new DirectoryEntry(link.name().toStringUtf8(), link.cid().toString()))
+                .toList());
+    }
+
+    private CompletableFuture<Void> readHamtShard(UnixFs.Node shard, long fanout, int hashBits,
+            List<DirectoryEntry> entries, Set<String> names) {
+        List<HamtLink> links = shard.hamtLinks(fanout);
+        int remainingBits = hashBits - Long.numberOfTrailingZeros(fanout);
+        if (remainingBits < 0) {
+            throw new IllegalArgumentException("UnixFS HAMT exceeds the hash depth");
+        }
+
+        var result = CompletableFuture.<Void> completedFuture(null);
+        for (HamtLink link : links) {
+            if (link.name().isEmpty()) {
+                result = result.thenCompose(ignored -> dagBytes(link.cid())
+                        .thenComposeAsync(bytes -> readHamtShard(UnixFs.decode(bytes), fanout, remainingBits, entries, names),
+                                executor));
+            } else {
+                result = result.thenRun(() -> {
+                    if (!names.add(link.name())) {
+                        throw new IllegalArgumentException("Duplicate UnixFS HAMT directory entry");
+                    }
+                    entries.add(new DirectoryEntry(link.name(), link.cid().toString()));
+                });
+            }
+        }
+        return result;
     }
 
     private final class FileImport {
