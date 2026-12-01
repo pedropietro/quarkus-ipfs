@@ -17,6 +17,11 @@
 
 Quarkus IPFS embeds a Peergos Nabu node in a Quarkus application. Inject CDI services to store and retrieve blocks by CID, manage peers, and work with DAGs and IPNS. The extension is experimental.
 
+## 0.15.0
+
+- `DagService` lists the names and CIDs of direct entries in sharded UnixFS directories. It traverses the HAMT shards without fetching the blocks for named entries and continues to read legacy CIDs.
+- The published consumer compares Unicode names and CIDs with `ipfs ls` across multiple HAMT shard levels. It also checks HTTP 413 and cancellation via Nginx HTTPS with a paused upload source and a concurrent transfer.
+
 ## 0.14.0
 
 - Kubo closes the HTTP/1.x connection when an early HTTP 413 or cancellation aborts an upload that still owns the connection. The caller retains ownership of the source stream.
@@ -72,7 +77,7 @@ Add this dependency under `<dependencies>` in your application's `pom.xml`.
 <dependency>
     <groupId>io.github.pedropietro</groupId>
     <artifactId>quarkus-ipfs</artifactId>
-    <version>0.14.0</version>
+    <version>0.15.0</version>
 </dependency>
 ```
 
@@ -225,7 +230,7 @@ It checks publication and resolution in both directions, including a V2-only rec
 
 ```sh
 bash integration-tests/src/test/scripts/kubo-ipns.sh jvm integration-tests/target/quarkus-app
-bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.14.0-runner
+bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.15.0-runner
 ```
 
 ### Verify UnixFS with Kubo
