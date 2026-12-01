@@ -9,11 +9,14 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
@@ -28,9 +31,12 @@ import org.apache.commons.codec.digest.MurmurHash3;
 import org.eclipse.microprofile.context.ManagedExecutor;
 import org.eclipse.microprofile.context.ThreadContext;
 
+import com.google.protobuf.ByteString;
+
 import io.ipfs.cid.Cid;
 import io.quarkiverse.ipfs.runtime.UnixFs.FileLink;
 import io.quarkiverse.ipfs.runtime.UnixFs.HamtLink;
+import io.quarkiverse.ipfs.runtime.UnixFs.Link;
 import io.quarkiverse.ipfs.runtime.config.IpfsRuntimeConfig;
 import io.smallrye.context.api.ManagedExecutorConfig;
 import io.smallrye.context.api.NamedInstance;
@@ -40,6 +46,8 @@ public class DagService {
 
     static final int CHUNK_SIZE = 256 * 1024;
     static final int MAX_FILE_LINKS = 174;
+    private static final int DEFAULT_HAMT_FANOUT = 256;
+    private static final HexFormat HAMT_PREFIX = HexFormat.of().withUpperCase();
 
     @Inject
     BlockService blockService;
@@ -103,6 +111,87 @@ public class DagService {
                 .thenApply(Cid::toString);
     }
 
+    /**
+     * Store a UnixFS HAMT directory with fanout 256, including when the map is empty.
+     *
+     * @see #makeHamtDirectory(Map, int)
+     */
+    public CompletableFuture<String> makeHamtDirectory(Map<String, DirectoryLink> entries) {
+        return makeHamtDirectory(entries, DEFAULT_HAMT_FANOUT);
+    }
+
+    /**
+     * Store a UnixFS HAMT directory and return its CID after all shards are stored.
+     * The writer uses the caller-supplied cumulative size of each target, without fetching target blocks.
+     * Invalid entries, exhausted hash bits, size overflow and storage failures fail the future.
+     * Blocks already written may remain available by CID if the operation fails.
+     *
+     * @param entries exact UnixFS names mapped to target CIDs and cumulative DAG sizes in bytes
+     * @param fanout power of two from 8 through 1024, shared by all shards
+     */
+    public CompletableFuture<String> makeHamtDirectory(Map<String, DirectoryLink> entries, int fanout) {
+        return CompletableFuture.completedFuture(entries)
+                .thenApply(LinkedHashMap::new)
+                .thenApplyAsync(snapshot -> {
+                    if (!UnixFs.validHamtFanout(fanout)) {
+                        throw new IllegalArgumentException("UnixFS HAMT fanout must be a power of two from 8 to 1024");
+                    }
+                    return snapshot.entrySet().stream().map(DagService::hamtEntry).toList();
+                }, executor)
+                .thenCompose(input -> storeHamtShard(input, fanout, Long.SIZE))
+                .thenApply(root -> root.cid().toString());
+    }
+
+    /** A HAMT link target and the cumulative size of its DAG, including serialized blocks. */
+    public record DirectoryLink(String cid, long tsize) {
+    }
+
+    private static HamtEntry hamtEntry(Map.Entry<String, DirectoryLink> entry) {
+        String name = entry.getKey();
+        if (!UnixFs.validEntryName(name)) {
+            throw new IllegalArgumentException("Invalid UnixFS directory entry name");
+        }
+        DirectoryLink target = entry.getValue();
+        if (target == null || target.cid() == null || target.tsize() < 0) {
+            throw new IllegalArgumentException("UnixFS HAMT links require a CID and nonnegative Tsize");
+        }
+        return new HamtEntry(name, BlockService.decode(target.cid()), target.tsize(), hashName(name));
+    }
+
+    private CompletableFuture<Link> storeHamtShard(List<HamtEntry> entries, int fanout, int hashBits) {
+        int remaining = remainingHashBits(fanout, hashBits);
+        int prefixWidth = Integer.toHexString(fanout - 1).length();
+        var buckets = new TreeMap<Integer, List<HamtEntry>>();
+        for (HamtEntry entry : entries) {
+            buckets.computeIfAbsent(hamtBucket(entry.hash(), remaining, fanout), ignored -> new ArrayList<>()).add(entry);
+        }
+
+        var links = new ArrayList<Link>(buckets.size());
+        var ready = CompletableFuture.<Void> completedFuture(null);
+        for (var bucket : buckets.entrySet()) {
+            String prefix = HAMT_PREFIX.toHexDigits(bucket.getKey().longValue(), prefixWidth);
+            List<HamtEntry> group = bucket.getValue();
+            if (group.size() == 1) {
+                HamtEntry child = group.getFirst();
+                ready = ready.thenRun(() -> links.add(
+                        new Link(child.cid(), ByteString.copyFromUtf8(prefix + child.name()), child.tsize())));
+            } else {
+                ready = ready.thenCompose(ignored -> storeHamtShard(group, fanout, remaining))
+                        .thenAccept(child -> links.add(
+                                new Link(child.cid(), ByteString.copyFromUtf8(prefix), child.totalSize())));
+            }
+        }
+
+        return ready.thenCompose(ignored -> {
+            byte[] data = UnixFs.encodeHamtShard(fanout, buckets.navigableKeySet(), links);
+            long dagSize = links.stream().mapToLong(Link::totalSize).reduce(data.length, Math::addExact);
+            return blockService.put(data, Cid.Codec.DagProtobuf).thenApply(cid -> new Link(cid, ByteString.EMPTY, dagSize));
+        });
+    }
+
+    private record HamtEntry(String name, Cid cid, long tsize, long hash) {
+    }
+
     /** Return entry names with the same traversal order, deadline and cancellation as {@link #listDirectoryEntries}. */
     public CompletableFuture<List<String>> listDirectory(String dirCid) {
         return listDirectory(dirCid, entries -> entries.stream().map(DirectoryEntry::name).toList());
@@ -135,9 +224,7 @@ public class DagService {
         }
         return readDirectory(dirCid, (directory, read) -> {
             if (directory.isHamtShard()) {
-                byte[] utf8 = name.getBytes(StandardCharsets.UTF_8);
-                long hash = MurmurHash3.hash128x64(utf8, 0, utf8.length, 0)[0];
-                return findHamtEntry(directory, directory.fanout(), hash, Long.SIZE, name, read);
+                return findHamtEntry(directory, directory.fanout(), hashName(name), Long.SIZE, name, read);
             }
             return CompletableFuture.completedFuture(directory.directoryLinks().stream()
                     .filter(link -> link.name().toStringUtf8().equals(name))
@@ -170,8 +257,7 @@ public class DagService {
             int hashBits, String name, DirectoryRead<?> read) {
         List<HamtLink> links = shard.hamtLinks(fanout);
         int remaining = remainingHashBits(fanout, hashBits);
-        // Kubo serializes Murmur3's first 64-bit word big-endian and consumes its high bits first.
-        int bucket = (int) ((hash >>> remaining) & (fanout - 1));
+        int bucket = hamtBucket(hash, remaining, fanout);
         for (HamtLink link : links) {
             if (link.bucket() != bucket) {
                 continue;
@@ -221,6 +307,16 @@ public class DagService {
             }
         }
         return result;
+    }
+
+    private static long hashName(String name) {
+        byte[] utf8 = name.getBytes(StandardCharsets.UTF_8);
+        return MurmurHash3.hash128x64(utf8, 0, utf8.length, 0)[0];
+    }
+
+    private static int hamtBucket(long hash, int remainingBits, long fanout) {
+        // Kubo serializes Murmur3's first 64-bit word big-endian and consumes its high bits first.
+        return (int) ((hash >>> remainingBits) & (fanout - 1));
     }
 
     private static int remainingHashBits(long fanout, int hashBits) {

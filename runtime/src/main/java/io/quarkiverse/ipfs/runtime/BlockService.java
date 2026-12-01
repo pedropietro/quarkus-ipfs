@@ -92,7 +92,7 @@ public class BlockService {
         return CompletableFuture.supplyAsync(operation, executor).thenCompose(result -> result);
     }
 
-    private static Cid decode(String value) {
+    static Cid decode(String value) {
         try {
             return Cid.decode(value);
         } catch (RuntimeException failure) {

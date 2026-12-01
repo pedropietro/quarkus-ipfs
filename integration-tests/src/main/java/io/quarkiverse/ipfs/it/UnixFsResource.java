@@ -3,10 +3,12 @@ package io.quarkiverse.ipfs.it;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.LinkedHashMap;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.stream.Collectors;
 
 import jakarta.inject.Inject;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
@@ -21,6 +23,7 @@ import jakarta.ws.rs.core.StreamingOutput;
 import io.ipfs.cid.Cid;
 import io.quarkiverse.ipfs.runtime.BlockService;
 import io.quarkiverse.ipfs.runtime.DagService;
+import io.quarkiverse.ipfs.runtime.DagService.DirectoryLink;
 import io.smallrye.common.annotation.Blocking;
 
 /** HTTP access to CDI operations in the integration-test application. */
@@ -90,6 +93,29 @@ public class UnixFsResource {
             }
         }
         return dag.makeDirectory(entries);
+    }
+
+    /** Create a test HAMT from rows containing Tsize, CID and name. */
+    @POST
+    @Path("/directory/hamt")
+    @Consumes(MediaType.TEXT_PLAIN)
+    @Produces(MediaType.TEXT_PLAIN)
+    public CompletionStage<String> makeHamtDirectory(String listing, @QueryParam("fanout") Integer fanout) {
+        var entries = new LinkedHashMap<String, DirectoryLink>();
+        if (listing != null) {
+            for (String line : listing.lines().toList()) {
+                String[] fields = line.split("\t", 3);
+                entries.put(fields[2], new DirectoryLink(fields[1], Long.parseLong(fields[0])));
+            }
+        }
+        var result = fanout == null ? dag.makeHamtDirectory(entries) : dag.makeHamtDirectory(entries, fanout);
+        return result.exceptionally(failure -> {
+            Throwable cause = failure instanceof CompletionException wrapped ? wrapped.getCause() : failure;
+            if (cause instanceof IllegalArgumentException || cause instanceof ArithmeticException) {
+                throw new BadRequestException(cause);
+            }
+            throw new CompletionException(cause);
+        });
     }
 
     @GET
