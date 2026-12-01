@@ -29,6 +29,8 @@ Os [arquivos TSV](../../integration-tests/src/test/resources/unixfs-hamt/) são 
 
 Os vetores preenchidos foram obtidos com Kubo 0.43.1. O teste de integração recalcula os tamanhos pelos blocos dos vetores, confere bytes e CIDs no BlockService e verifica as duas formas de listagem e a busca no DagService. O teste também confere os bytes e CIDs gerados pelo gravador para todos os shards nas duas ordens de entrada.
 
+O cenário de interoperabilidade do CI grava diretórios via `DagService`, copia os blocos pelo CID para um Kubo offline e compara `ipfs ls` e `ipfs resolve` com as entradas originais para fanout 8 e 256. Ao buscar uma entrada dentro do HAMT vazio, o Kubo 0.43.1 informa que o campo `Data` do bitmap está ausente. A listagem continua vazia e a raiz pode ser resolvida pelo seu nome no diretório pai. [Cenário UnixFS com Kubo](../../integration-tests/src/test/scripts/kubo-unixfs.sh)
+
 Em um repositório Kubo limpo (`ipfs init --profile=test`), executar em um shell UTF-8. A imagem utilizada foi `ipfs/kubo:v0.43.1@sha256:b293923d66e490e70ced64df42ea7a6cf7eac2740e3fb29101df18070fa7be48`.
 
 ```sh

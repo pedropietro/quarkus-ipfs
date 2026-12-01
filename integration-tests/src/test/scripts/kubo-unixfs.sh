@@ -74,12 +74,15 @@ expect_lookup_status() {
 }
 
 compare_absent_lookup() {
-    local cid=$1 name=$2
+    local cid=$1 name=$2 expected_error=${3:-no link named|no such link}
     if resolve_name "$cid" "$name" >"$work/missing-out" 2>"$work/missing-error"; then
         printf 'Kubo resolved a name that should be absent: %s\n' "$name" >&2
         return 1
     fi
-    grep -Eq 'no link named|no such link' "$work/missing-error"
+    if ! grep -Eq "$expected_error" "$work/missing-error"; then
+        cat "$work/missing-error" >&2
+        return 1
+    fi
     expect_lookup_status "$cid" "$name" 404
 }
 
@@ -88,6 +91,21 @@ store_unixfs_block() {
     stored=$(kubo block get "$cid" </dev/null | request -H 'Content-Type: application/octet-stream' \
         --data-binary @- "$QUARKUS_URL/unixfs/block/$cid")
     test "$stored" = "$cid"
+}
+
+export_unixfs_block() {
+    local cid=$1 codec stored
+    case "$cid" in
+        bafkrei*) codec=raw ;;
+        bafybei*) codec=dag-pb ;;
+        *) printf 'Unexpected block CID %s\n' "$cid" >&2; return 1 ;;
+    esac
+    stored=$(request "$QUARKUS_URL/ipfs/block/$cid" </dev/null | kubo block put --cid-codec="$codec" --mhtype=sha2-256)
+    test "$stored" = "$cid"
+}
+
+quarkus_block_cids() {
+    request "$QUARKUS_URL/ipfs/block/list" | tr -d '[] ' | tr ',' '\n' | sed '/^$/d' | LC_ALL=C sort
 }
 
 make_directory() {
@@ -121,16 +139,10 @@ quarkus_empty=$(make_directory </dev/null)
 quarkus_nested=$(printf '%s ação.txt\n' "$quarkus_file" | make_directory)
 quarkus_dir=$(printf '%s payload.bin\n%s empty\n%s nested\n%s préface 世界.txt\n' \
     "$quarkus_file" "$quarkus_empty" "$quarkus_nested" "$quarkus_file" | make_directory)
-quarkus_blocks=$(request "$QUARKUS_URL/ipfs/block/list" | tr -d '[] ' | tr ',' '\n')
+quarkus_block_cids >"$work/quarkus-blocks"
 while IFS= read -r cid; do
-    case "$cid" in
-        bafkrei*) codec=raw ;;
-        bafybei*) codec=dag-pb ;;
-        *) printf 'Unexpected block CID %s\n' "$cid" >&2; exit 1 ;;
-    esac
-    stored=$(request "$QUARKUS_URL/ipfs/block/$cid" </dev/null | kubo block put --cid-codec="$codec" --mhtype=sha2-256)
-    test "$stored" = "$cid"
-done <<<"$quarkus_blocks"
+    export_unixfs_block "$cid"
+done <"$work/quarkus-blocks"
 
 first_child=$(kubo refs "/ipfs/$quarkus_file" | sed -n '1p')
 [[ "$first_child" == bafybei* ]]
@@ -296,3 +308,91 @@ for metadata in '\x0a\x06\x08\x05\x28\x01\x30\x08' '\x0a\x09\x08\x05\x12\x01\x01
     expect_invalid_directory "$invalid_hamt"
 done
 printf 'DagService rejected unsupported HAMT hash metadata and a bitmap/link mismatch.\n'
+
+make_hamt_directory() {
+    request -H 'Content-Type: text/plain; charset=UTF-8' --data-binary @- \
+        "$QUARKUS_URL/unixfs/directory/hamt?fanout=$1"
+}
+
+compare_written_hamt_listing() {
+    local cid=$1 entries=$2
+    awk -F '\t' '{ print $2 " " $3 }' "$entries" | LC_ALL=C sort >"$work/written-hamt-expected"
+    kubo ls --size=false --resolve-type=false "/ipfs/$cid" | LC_ALL=C sort >"$work/written-hamt-cli"
+    diff -u "$work/written-hamt-expected" "$work/written-hamt-cli"
+}
+
+assert_written_hamt_lookup() {
+    local root=$1 name=$2 target=$3 actual
+    actual=$(resolve_name "$root" "$name")
+    if [[ "$actual" != "/ipfs/$target" ]]; then
+        printf 'ipfs resolve mismatch in DagService HAMT %s for %s: expected /ipfs/%s, got %s\n' \
+            "$root" "$name" "$target" "$actual" >&2
+        return 1
+    fi
+}
+
+record_written_shard_depth() {
+    local depth=$2
+    if (( depth > written_depth )); then
+        written_depth=$depth
+    fi
+}
+
+# Write the source DAG entirely through DagService and transport its original blocks to offline Kubo.
+quarkus_block_cids >"$work/before-hamt-write"
+first_payload='DagService HAMT original payload'
+second_payload='DagService HAMT collision payload'
+first_cid=$(printf '%s' "$first_payload" | request -H 'Content-Type: application/octet-stream' \
+    --data-binary @- "$QUARKUS_URL/unixfs/file")
+second_cid=$(printf '%s' "$second_payload" | request -H 'Content-Type: application/octet-stream' \
+    --data-binary @- "$QUARKUS_URL/unixfs/file")
+test "$first_cid" != "$second_cid"
+printf '%s\t%s\tarquivo.txt\n' "${#second_payload}" "$second_cid" >"$work/written-hamt-nested"
+: >"$work/written-hamt-empty"
+
+for fanout in 8 256; do
+    nested=$(make_hamt_directory "$fanout" <"$work/written-hamt-nested")
+    empty=$(make_hamt_directory "$fanout" <"$work/written-hamt-empty")
+    nested_size=$(request "$QUARKUS_URL/ipfs/block/$nested" | wc -c)
+    empty_size=$(request "$QUARKUS_URL/ipfs/block/$empty" | wc -c)
+
+    # These Unicode names share the first four bucket groups at fanout 8.
+    {
+        printf '%s\t%s\tação 世界 🐘 25.txt\n' "${#first_payload}" "$first_cid"
+        printf '%s\t%s\tação 世界 🐘 28.txt\n' "${#second_payload}" "$second_cid"
+        printf '%s\t%s\tcópia.txt\n' "${#first_payload}" "$first_cid"
+        printf '%s\t%s\tsubdiretório\n' "$((nested_size + ${#second_payload}))" "$nested"
+        printf '%s\t%s\tvazio\n' "$((empty_size))" "$empty"
+    } >"$work/written-hamt-root"
+    root=$(make_hamt_directory "$fanout" <"$work/written-hamt-root")
+
+    quarkus_block_cids >"$work/after-hamt-write"
+    LC_ALL=C comm -13 "$work/before-hamt-write" "$work/after-hamt-write" >"$work/written-hamt-blocks"
+    while IFS= read -r cid; do
+        export_unixfs_block "$cid"
+    done <"$work/written-hamt-blocks"
+    mv "$work/after-hamt-write" "$work/before-hamt-write"
+
+    width=2
+    min_depth=2
+    if (( fanout == 8 )); then
+        width=1
+        min_depth=5
+    fi
+    written_depth=0
+    walk_hamt_shards "$root" "$width" record_written_shard_depth 1
+    test "$written_depth" -ge "$min_depth"
+
+    compare_written_hamt_listing "$root" "$work/written-hamt-root"
+    compare_written_hamt_listing "$nested" "$work/written-hamt-nested"
+    compare_written_hamt_listing "$empty" "$work/written-hamt-empty"
+    while IFS=$'\t' read -r _ cid name; do
+        assert_written_hamt_lookup "$root" "$name" "$cid"
+    done <"$work/written-hamt-root"
+    assert_written_hamt_lookup "$root" 'subdiretório/arquivo.txt' "$second_cid"
+    compare_absent_lookup "$root" 'inexistente 世界 🐘.txt'
+    # Kubo 0.43.1 reports the omitted bitmap when resolving inside an empty shard.
+    compare_absent_lookup "$empty" 'arquivo.txt' "'Data' field not present"
+    printf 'DagService -> Kubo HAMT (fanout %s, %s shard levels): ipfs ls and ipfs resolve matched Unicode, collisions, repeated CIDs, nested and empty directories, and absent names.\n' \
+        "$fanout" "$written_depth"
+done
