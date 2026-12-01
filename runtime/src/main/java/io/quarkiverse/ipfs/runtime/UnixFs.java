@@ -3,6 +3,7 @@ package io.quarkiverse.ipfs.runtime;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -21,6 +22,8 @@ final class UnixFs {
     private static final int RAW = 0;
     private static final int DIRECTORY = 1;
     private static final int FILE = 2;
+    private static final int HAMT_SHARD = 5;
+    private static final int MURMUR3_X64_64 = 0x22;
 
     private UnixFs() {
     }
@@ -110,6 +113,8 @@ final class UnixFs {
         int type = -1;
         byte[] data = new byte[0];
         long fileSize = -1;
+        long hashType = -1;
+        long fanout = -1;
         List<Long> blockSizes = new ArrayList<>();
         for (int tag; (tag = input.readTag()) != 0;) {
             switch (tag) {
@@ -123,13 +128,15 @@ final class UnixFs {
                         blockSizes.add(packed.readUInt64());
                     }
                 }
+                case 40 -> hashType = input.readUInt64();
+                case 48 -> fanout = input.readUInt64();
                 default -> skip(input, tag);
             }
         }
         if (type < 0) {
             throw new IllegalArgumentException("Missing UnixFS node type");
         }
-        return new Node(type, data, fileSize, blockSizes, links);
+        return new Node(type, data, fileSize, blockSizes, links, hashType, fanout);
     }
 
     private static void skip(CodedInputStream input, int tag) throws IOException {
@@ -161,7 +168,50 @@ final class UnixFs {
     record Link(Cid cid, ByteString name, long totalSize) {
     }
 
-    record Node(int type, byte[] data, long fileSize, List<Long> blockSizes, List<Link> links) {
+    record HamtLink(Cid cid, String name) {
+    }
+
+    record Node(int type, byte[] data, long fileSize, List<Long> blockSizes, List<Link> links, long hashType, long fanout) {
+
+        boolean isHamtShard() {
+            return type == HAMT_SHARD;
+        }
+
+        List<HamtLink> hamtLinks(long expectedFanout) {
+            if (!isHamtShard() || hashType != MURMUR3_X64_64 || fanout != expectedFanout
+                    || fanout < 8 || fanout > 1024 || Long.bitCount(fanout) != 1 || data.length > fanout / 8) {
+                throw new IllegalArgumentException("Invalid UnixFS HAMT shard metadata");
+            }
+            int prefixWidth = Long.toHexString(fanout - 1).length();
+            // UnixFS numbers buckets from the least significant bit of the serialized bitmap.
+            var occupied = new BigInteger(1, data);
+            List<HamtLink> entries = new ArrayList<>(links.size());
+            for (Link link : links) {
+                String name = link.name().toStringUtf8();
+                if (name.length() < prefixWidth) {
+                    throw new IllegalArgumentException("Missing UnixFS HAMT bucket prefix");
+                }
+                String prefix = name.substring(0, prefixWidth);
+                if (!prefix.matches("[0-9A-Fa-f]+")) {
+                    throw new IllegalArgumentException("Invalid UnixFS HAMT bucket prefix");
+                }
+                int bucket = Integer.parseInt(prefix, 16);
+                if (!occupied.testBit(bucket)) {
+                    throw new IllegalArgumentException("UnixFS HAMT link has no occupied bucket");
+                }
+                occupied = occupied.clearBit(bucket);
+                String entryName = name.substring(prefixWidth);
+                if (entryName.equals(".") || entryName.equals("..") || entryName.indexOf('/') >= 0
+                        || entryName.indexOf(0) >= 0) {
+                    throw new IllegalArgumentException("Invalid UnixFS HAMT entry name");
+                }
+                entries.add(new HamtLink(link.cid(), entryName));
+            }
+            if (occupied.signum() != 0) {
+                throw new IllegalArgumentException("UnixFS HAMT occupied bucket has no link");
+            }
+            return entries;
+        }
 
         List<Long> fileBlockSizes() {
             if (isLegacyFile()) {
