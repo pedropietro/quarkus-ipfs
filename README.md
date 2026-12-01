@@ -17,6 +17,12 @@
 
 Quarkus IPFS embeds a Peergos Nabu node in a Quarkus application. Inject CDI services to store and retrieve blocks by CID, manage peers, and work with DAGs and IPNS. The extension is experimental.
 
+## 0.16.0
+
+- `DagService.findDirectoryEntry` finds a direct entry by its exact name in flat and HAMT directories. It returns an empty optional for an absent name and fails if a required shard is missing.
+- Directory listing and lookup share the deadline configured by `quarkus.ipfs.directory-listing-timeout` (30 seconds by default). Cancellation stops further shard reads.
+- The integration suite verifies that listing and lookup still work after restarting with the same `FILE` store and the Bitswap provider stopped. The published consumer compares HAMT results with `ipfs ls` and `ipfs resolve` in JVM and native mode.
+
 ## 0.15.0
 
 - `DagService` lists the names and CIDs of direct entries in sharded UnixFS directories. It traverses the HAMT shards without fetching the blocks for named entries and continues to read legacy CIDs.
@@ -77,7 +83,7 @@ Add this dependency under `<dependencies>` in your application's `pom.xml`.
 <dependency>
     <groupId>io.github.pedropietro</groupId>
     <artifactId>quarkus-ipfs</artifactId>
-    <version>0.15.0</version>
+    <version>0.16.0</version>
 </dependency>
 ```
 
@@ -230,7 +236,7 @@ It checks publication and resolution in both directions, including a V2-only rec
 
 ```sh
 bash integration-tests/src/test/scripts/kubo-ipns.sh jvm integration-tests/target/quarkus-app
-bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.15.0-runner
+bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.16.0-runner
 ```
 
 ### Verify UnixFS with Kubo
