@@ -94,7 +94,7 @@ public class UnixFsHamtDeadlineIT {
             int bitmap = 1 << (prefixedName.charAt(0) - '0');
             children[index] = remote.putShard(shard(bitmap, new Link(prefixedName, leaf)));
             remote.gates.put(children[index], gates.get(index));
-            given().get("/ipfs/block/{cid}/has", children[index]).then().statusCode(200).body(is("false"));
+            given().get("/ipfs/block/{cid}/has", children[index].toString()).then().statusCode(200).body(is("false"));
         }
         byte[] root = shard(0b1011, new Link("0", children[0]), new Link("1", children[1]), new Link("3", children[2]));
         String cid = remote.putShard(root).toString();
