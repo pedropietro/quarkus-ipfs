@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
 
 import com.google.protobuf.ByteString;
 import com.google.protobuf.CodedInputStream;
@@ -49,6 +50,27 @@ final class UnixFs {
             return new Link(Cid.decode(entry.getValue()), ByteString.copyFromUtf8(name), -1);
         }).sorted(Comparator.comparing(Link::name, ByteString.unsignedLexicographicalComparator())).toList();
         return encodeNode(encode(out -> out.writeEnum(1, DIRECTORY)), links);
+    }
+
+    static byte[] encodeHamtShard(int fanout, NavigableSet<Integer> buckets, List<Link> links) {
+        byte[] data = encode(out -> {
+            out.writeEnum(1, HAMT_SHARD);
+            if (!buckets.isEmpty()) {
+                // Bucket zero is the least significant bit of the last byte. Omit leading zero bytes.
+                byte[] bitmap = new byte[buckets.last() / Byte.SIZE + 1];
+                for (int bucket : buckets) {
+                    bitmap[bitmap.length - 1 - bucket / Byte.SIZE] |= (byte) (1 << (bucket % Byte.SIZE));
+                }
+                out.writeByteArray(2, bitmap);
+            }
+            out.writeUInt64(5, MURMUR3_X64_64);
+            out.writeUInt64(6, fanout);
+        });
+        return encodeNode(data, links);
+    }
+
+    static boolean validHamtFanout(long fanout) {
+        return fanout >= 8 && fanout <= 1024 && Long.bitCount(fanout) == 1;
     }
 
     static boolean validEntryName(String name) {
@@ -183,7 +205,7 @@ final class UnixFs {
 
         List<HamtLink> hamtLinks(long expectedFanout) {
             if (!isHamtShard() || hashType != MURMUR3_X64_64 || fanout != expectedFanout
-                    || fanout < 8 || fanout > 1024 || Long.bitCount(fanout) != 1 || data.length > fanout / 8) {
+                    || !validHamtFanout(fanout) || data.length > fanout / Byte.SIZE) {
                 throw new IllegalArgumentException("Invalid UnixFS HAMT shard metadata");
             }
             int prefixWidth = Long.toHexString(fanout - 1).length();

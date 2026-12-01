@@ -1,6 +1,6 @@
 # Contrato de gravação UnixFS HAMT
 
-## API proposta para a v0.17.0
+## API da v0.17.0
 
 - `DagService.makeHamtDirectory(Map<String, DirectoryLink> entries)` retorna um `CompletableFuture<String>` com o CID raiz somente após gravar todos os shards. Uma sobrecarga recebe o `fanout`. O padrão é 256 e os valores admitidos são potências de dois de 8 a 1024. O mesmo fanout vale para todo o diretório.
 - Cada chave é um único nome de entrada. Reutilizar a validação de nomes UnixFS existente, que rejeita nomes vazios, `.`, `..`, barra, NUL e strings que não podem ser codificadas em UTF-8. O hash e o link usam os bytes UTF-8 do nome fornecido, sem normalização Unicode nem transformação por locale.
@@ -27,7 +27,7 @@
 
 Os [arquivos TSV](../../integration-tests/src/test/resources/unixfs-hamt/) são UTF-8. `roots.tsv` contém caso, fanout, CID raiz e profundidade em shards (incluindo a raiz). `entries.tsv` contém caso, nome, CID alvo e Tsize da folha. `blocks.tsv` contém caso, CID e bytes em hexadecimal. Um hífen representa um bloco raw de zero bytes.
 
-Os vetores preenchidos foram obtidos com Kubo 0.43.1. O teste de integração recalcula os tamanhos pelos blocos dos vetores, confere bytes e CIDs no BlockService e verifica as duas formas de listagem e a busca no DagService. A implementação do gravador deve também gerar os mesmos bytes e CIDs para todos os shards, incluindo quando o mapa é fornecido em ordem inversa.
+Os vetores preenchidos foram obtidos com Kubo 0.43.1. O teste de integração recalcula os tamanhos pelos blocos dos vetores, confere bytes e CIDs no BlockService e verifica as duas formas de listagem e a busca no DagService. O teste também confere os bytes e CIDs gerados pelo gravador para todos os shards nas duas ordens de entrada.
 
 Em um repositório Kubo limpo (`ipfs init --profile=test`), executar em um shell UTF-8. A imagem utilizada foi `ipfs/kubo:v0.43.1@sha256:b293923d66e490e70ced64df42ea7a6cf7eac2740e3fb29101df18070fa7be48`.
 

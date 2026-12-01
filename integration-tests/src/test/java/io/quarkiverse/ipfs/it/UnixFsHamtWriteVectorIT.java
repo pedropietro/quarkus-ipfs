@@ -17,7 +17,9 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
 
@@ -33,7 +35,7 @@ public class UnixFsHamtWriteVectorIT {
 
     @ParameterizedTest(name = "{0}")
     @CsvFileSource(resources = VECTORS + "roots.tsv", delimiter = '\t')
-    void readsThePinnedDag(String vector, int fanout, String root, int expectedDepth) throws IOException {
+    void writesAndReadsThePinnedDag(String vector, int fanout, String root, int expectedDepth) throws IOException {
         var blocks = new LinkedHashMap<String, byte[]>();
         for (String[] row : rows("blocks.tsv", vector)) {
             blocks.put(row[1], row[2].equals("-") ? new byte[0] : HexFormat.of().parseHex(row[2]));
@@ -43,15 +45,23 @@ public class UnixFsHamtWriteVectorIT {
 
         dagSize(blocks, root);
         var leaves = new ArrayList<Link>();
-        assertEquals(expectedDepth, collectLeaves(blocks, root, Integer.toHexString(fanout - 1).length(), leaves));
+        var shards = new ArrayList<String>();
+        assertEquals(expectedDepth, collectLeaves(blocks, root, Integer.toHexString(fanout - 1).length(), leaves, shards));
         assertEquals(expected.stream().sorted(comparing(Link::name)).toList(),
                 leaves.stream().sorted(comparing(Link::name)).toList());
 
+        // Leave the targets absent and require the writer to create every shard on each invocation.
+        for (String cid : blocks.keySet()) {
+            given().delete("/ipfs/block/{cid}", cid).then().statusCode(204);
+        }
+        assertWritesShards(fanout == 256 ? null : fanout, expected, root, shards, blocks);
+        assertWritesShards(fanout, expected.reversed(), root, shards, blocks);
+
         blocks.forEach((cid, bytes) -> {
-            given().contentType("application/octet-stream").body(bytes)
-                    .post("/unixfs/block/{cid}", cid).then().statusCode(200).body(is(cid));
-            assertArrayEquals(bytes,
-                    given().get("/ipfs/block/{cid}", cid).then().statusCode(200).extract().asByteArray(), cid);
+            if (!shards.contains(cid)) {
+                given().contentType("application/octet-stream").body(bytes)
+                        .post("/unixfs/block/{cid}", cid).then().statusCode(200).body(is(cid));
+            }
         });
 
         String listing = given().get("/unixfs/directory/{cid}/entries", root).then().statusCode(200).extract().asString();
@@ -67,12 +77,55 @@ public class UnixFsHamtWriteVectorIT {
                 .then().statusCode(404);
     }
 
-    private static int collectLeaves(Map<String, byte[]> blocks, String shard, int prefixWidth, List<Link> leaves)
-            throws IOException {
+    @Test
+    void acceptsCidV0AndRejectsInvalidInputsAndOverflow() {
+        String target = "QmUNLLsPACCz1vTn69ixm7JuQ383bFnir6dZbRoMEnj5yX";
+        for (int fanout : new int[] { 8, 16, 32, 64, 128, 256, 512, 1024 }) {
+            String dir = given().queryParam("fanout", fanout).contentType("text/plain")
+                    .body("4\t" + target + "\tfile").post("/unixfs/directory/hamt")
+                    .then().statusCode(200).extract().asString();
+            given().queryParam("name", "file").get("/unixfs/directory/{cid}/entry", dir)
+                    .then().statusCode(200).body(is("/ipfs/" + target));
+        }
+        for (int fanout : new int[] { 4, 12, 2048 }) {
+            given().queryParam("fanout", fanout).contentType("text/plain").body("")
+                    .post("/unixfs/directory/hamt").then().statusCode(400);
+        }
+        for (String entry : List.of("4\tnot-a-cid\tfile", "4\t" + target + "\ta/b", "-1\t" + target + "\tfile",
+                Long.MAX_VALUE + "\t" + target + "\tfile",
+                (Long.MAX_VALUE / 2 + 1) + "\t" + target + "\tone\n" + (Long.MAX_VALUE / 2 + 1) + "\t" + target + "\ttwo")) {
+            given().contentType("text/plain").body(entry).post("/unixfs/directory/hamt").then().statusCode(400);
+        }
+    }
+
+    private static void assertWritesShards(Integer fanout, List<Link> entries, String root, List<String> shards,
+            Map<String, byte[]> blocks) {
+        for (String cid : shards) {
+            given().delete("/ipfs/block/{cid}", cid).then().statusCode(204);
+            given().get("/ipfs/block/{cid}/has", cid).then().statusCode(200).body(is("false"));
+        }
+        var request = given().contentType("text/plain; charset=UTF-8");
+        if (fanout != null) {
+            request.queryParam("fanout", fanout);
+        }
+        String listing = entries.stream().map(entry -> entry.tsize() + "\t" + entry.cid() + "\t" + entry.name())
+                .collect(Collectors.joining("\n"));
+        request.body(listing).post("/unixfs/directory/hamt").then().statusCode(200).body(is(root));
+
+        for (String cid : shards) {
+            given().get("/ipfs/block/{cid}/has", cid).then().statusCode(200).body(is("true"));
+            assertArrayEquals(blocks.get(cid),
+                    given().get("/ipfs/block/{cid}", cid).then().statusCode(200).extract().asByteArray(), cid);
+        }
+    }
+
+    private static int collectLeaves(Map<String, byte[]> blocks, String shard, int prefixWidth, List<Link> leaves,
+            List<String> shards) throws IOException {
+        shards.add(shard);
         int depth = 1;
         for (Link link : links(blocks.get(shard))) {
             if (link.name().length() == prefixWidth) {
-                depth = Math.max(depth, 1 + collectLeaves(blocks, link.cid(), prefixWidth, leaves));
+                depth = Math.max(depth, 1 + collectLeaves(blocks, link.cid(), prefixWidth, leaves, shards));
             } else {
                 leaves.add(new Link(link.name().substring(prefixWidth), link.cid(), link.tsize()));
             }
