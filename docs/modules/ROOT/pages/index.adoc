@@ -178,9 +178,13 @@ Bitswap can fetch missing blocks from connected peers or providers discovered vi
 Use `quarkus.ipfs.run-bitswap=false` for local reads only.
 Enable `quarkus.ipfs.provide-blocks` if you want to announce blocks to the DHT.
 
-`quarkus.ipfs.directory-listing-timeout` sets the deadline for an entire UnixFS directory listing, including all remote HAMT shards.
+`DagService.findDirectoryEntry(directoryCid, name)` returns the CID of a direct entry in a flat or HAMT directory.
+An absent name returns an empty optional. A missing block on the required shard path fails the future.
+The lookup uses the exact UTF-8 name and follows only the required HAMT buckets.
+
+`quarkus.ipfs.directory-listing-timeout` sets the deadline for both directory listing and entry lookup, including remote HAMT shards.
 It defaults to `30s` and requires a positive duration.
-Cancelling either listing future stops new shard reads. A request already in flight may still complete in Bitswap.
+Cancelling a directory read future stops new shard reads. A request already in flight may still complete in Bitswap.
 
 With SmallRye Health installed and `quarkus.ipfs.health-enabled=true`, `/q/health/ready` includes the IPFS check.
 The check reports the status of the local node.

@@ -5,22 +5,26 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import jakarta.inject.Inject;
 
+import org.apache.commons.codec.digest.MurmurHash3;
 import org.eclipse.microprofile.context.ManagedExecutor;
 import org.eclipse.microprofile.context.ThreadContext;
 
@@ -120,23 +124,71 @@ public class DagService {
         return listDirectory(dirCid, Function.identity());
     }
 
+    /**
+     * Find a direct entry by its exact UTF-8 name. Returns an empty optional when the name is absent.
+     * For HAMT, reads only the selected shard path. A missing required block fails the future.
+     * The listing deadline and cancellation behavior also apply to this operation.
+     */
+    public CompletableFuture<Optional<DirectoryEntry>> findDirectoryEntry(String dirCid, String name) {
+        if (!UnixFs.validEntryName(name)) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid UnixFS directory entry name"));
+        }
+        return readDirectory(dirCid, (directory, read) -> {
+            if (directory.isHamtShard()) {
+                byte[] utf8 = name.getBytes(StandardCharsets.UTF_8);
+                long hash = MurmurHash3.hash128x64(utf8, 0, utf8.length, 0)[0];
+                return findHamtEntry(directory, directory.fanout(), hash, Long.SIZE, name, read);
+            }
+            return CompletableFuture.completedFuture(directory.directoryLinks().stream()
+                    .filter(link -> link.name().toStringUtf8().equals(name))
+                    .map(link -> new DirectoryEntry(name, link.cid().toString()))
+                    .findFirst());
+        });
+    }
+
     private <T> CompletableFuture<T> listDirectory(String dirCid, Function<List<DirectoryEntry>, T> project) {
+        return readDirectory(dirCid, (directory, read) -> directoryEntries(directory, read).thenApply(project));
+    }
+
+    private <T> CompletableFuture<T> readDirectory(String dirCid,
+            BiFunction<UnixFs.Node, DirectoryRead<T>, CompletableFuture<T>> operation) {
         Duration timeout = config.directoryListingTimeout();
         if (timeout.isZero() || timeout.isNegative()) {
             return CompletableFuture.failedFuture(
                     new IllegalArgumentException("quarkus.ipfs.directory-listing-timeout must be positive"));
         }
 
-        var listing = new DirectoryListing<T>(timeout);
+        var read = new DirectoryRead<T>(timeout);
         CompletableFuture.completedFuture(dirCid)
-                .thenCompose(cid -> listing.read(Cid.decode(cid)))
-                .thenComposeAsync(data -> directoryEntries(UnixFs.decode(data), listing), executor)
-                .thenApply(project)
-                .whenComplete(listing::finish);
-        return listing;
+                .thenCompose(cid -> read.load(Cid.decode(cid)))
+                .thenComposeAsync(data -> operation.apply(UnixFs.decode(data), read), executor)
+                .whenComplete(read::finish);
+        return read;
     }
 
-    private CompletableFuture<List<DirectoryEntry>> directoryEntries(UnixFs.Node directory, DirectoryListing<?> listing) {
+    private CompletableFuture<Optional<DirectoryEntry>> findHamtEntry(UnixFs.Node shard, long fanout, long hash,
+            int hashBits, String name, DirectoryRead<?> read) {
+        List<HamtLink> links = shard.hamtLinks(fanout);
+        int remaining = remainingHashBits(fanout, hashBits);
+        // Kubo serializes Murmur3's first 64-bit word big-endian and consumes its high bits first.
+        int bucket = (int) ((hash >>> remaining) & (fanout - 1));
+        for (HamtLink link : links) {
+            if (link.bucket() != bucket) {
+                continue;
+            }
+            if (link.name().isEmpty()) {
+                return read.load(link.cid()).thenComposeAsync(
+                        data -> findHamtEntry(UnixFs.decode(data), fanout, hash, remaining, name, read), executor);
+            }
+            if (link.name().equals(name)) {
+                return CompletableFuture.completedFuture(Optional.of(new DirectoryEntry(name, link.cid().toString())));
+            }
+            break;
+        }
+        return CompletableFuture.completedFuture(Optional.empty());
+    }
+
+    private CompletableFuture<List<DirectoryEntry>> directoryEntries(UnixFs.Node directory, DirectoryRead<?> listing) {
         if (directory.isHamtShard()) {
             List<DirectoryEntry> entries = new ArrayList<>();
             return readHamtShard(directory, directory.fanout(), Long.SIZE, entries, new HashSet<>(), listing)
@@ -148,17 +200,14 @@ public class DagService {
     }
 
     private CompletableFuture<Void> readHamtShard(UnixFs.Node shard, long fanout, int hashBits,
-            List<DirectoryEntry> entries, Set<String> names, DirectoryListing<?> listing) {
+            List<DirectoryEntry> entries, Set<String> names, DirectoryRead<?> listing) {
         List<HamtLink> links = shard.hamtLinks(fanout);
-        int remainingBits = hashBits - Long.numberOfTrailingZeros(fanout);
-        if (remainingBits < 0) {
-            throw new IllegalArgumentException("UnixFS HAMT exceeds the hash depth");
-        }
+        int remainingBits = remainingHashBits(fanout, hashBits);
 
         var result = CompletableFuture.<Void> completedFuture(null);
         for (HamtLink link : links) {
             if (link.name().isEmpty()) {
-                result = result.thenCompose(ignored -> listing.read(link.cid())
+                result = result.thenCompose(ignored -> listing.load(link.cid())
                         .thenComposeAsync(
                                 bytes -> readHamtShard(UnixFs.decode(bytes), fanout, remainingBits, entries, names, listing),
                                 executor));
@@ -174,13 +223,21 @@ public class DagService {
         return result;
     }
 
-    private final class DirectoryListing<T> extends CompletableFuture<T> {
+    private static int remainingHashBits(long fanout, int hashBits) {
+        int remaining = hashBits - Long.numberOfTrailingZeros(fanout);
+        if (remaining < 0) {
+            throw new IllegalArgumentException("UnixFS HAMT exceeds the hash depth");
+        }
+        return remaining;
+    }
+
+    private final class DirectoryRead<T> extends CompletableFuture<T> {
         private final long startedAt = System.nanoTime();
         private final long timeoutNanos;
         private CompletableFuture<byte[]> inFlight;
         private volatile boolean cancelled;
 
-        private DirectoryListing(Duration timeout) {
+        private DirectoryRead(Duration timeout) {
             timeoutNanos = TimeUnit.NANOSECONDS.convert(timeout);
             orTimeout(timeoutNanos, TimeUnit.NANOSECONDS);
             whenComplete((ignored, failure) -> cancelInFlight());
@@ -194,7 +251,7 @@ public class DagService {
             return super.cancel(mayInterruptIfRunning);
         }
 
-        private synchronized CompletableFuture<byte[]> read(Cid cid) {
+        private synchronized CompletableFuture<byte[]> load(Cid cid) {
             if (cancelled || isDone()) {
                 return CompletableFuture.failedFuture(new CancellationException());
             }
@@ -234,7 +291,7 @@ public class DagService {
         }
 
         private TimeoutException timeoutFailure() {
-            return new TimeoutException("UnixFS directory listing exceeded its deadline");
+            return new TimeoutException("UnixFS directory read exceeded its deadline");
         }
     }
 

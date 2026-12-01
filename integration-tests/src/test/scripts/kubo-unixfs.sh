@@ -53,6 +53,50 @@ request() {
     fi
 }
 
+
+resolve_name() {
+    printf '/ipfs/%s/%s\n' "$1" "$2" | docker exec -i "$KUBO_CONTAINER" sh -c '
+        IFS= read -r path
+        ipfs --timeout=70s resolve "$path"
+    '
+}
+
+lookup_name() {
+    local cid=$1 name=$2
+    shift 2
+    printf '%s' "$name" | request --get --data-urlencode 'name@-' "$@" \
+        "$QUARKUS_URL/unixfs/directory/$cid/entry"
+}
+
+compare_lookup() {
+    local cid=$1 name=$2 expected actual
+    expected=$(resolve_name "$cid" "$name")
+    actual=$(lookup_name "$cid" "$name")
+    if [[ "$actual" != "$expected" ]]; then
+        printf 'Lookup mismatch for %s in %s: expected %s, got %s\n' "$name" "$cid" "$expected" "$actual" >&2
+        return 1
+    fi
+}
+
+expect_lookup_status() {
+    local cid=$1 name=$2 expected=$3 actual
+    actual=$(lookup_name "$cid" "$name" --no-fail --output /dev/null --write-out '%{http_code}')
+    if [[ "$actual" != "$expected" ]]; then
+        printf 'Lookup status for %s in %s: expected %s, got %s\n' "$name" "$cid" "$expected" "$actual" >&2
+        return 1
+    fi
+}
+
+compare_absent_lookup() {
+    local cid=$1 name=$2
+    if resolve_name "$cid" "$name" >"$work/missing-out" 2>"$work/missing-error"; then
+        printf 'Kubo resolved a name that should be absent: %s\n' "$name" >&2
+        return 1
+    fi
+    grep -Eq 'no link named|no such link' "$work/missing-error"
+    expect_lookup_status "$cid" "$name" 404
+}
+
 store_unixfs_block() {
     local cid=$1 stored
     stored=$(kubo block get "$cid" </dev/null | request -H 'Content-Type: application/octet-stream' \
@@ -178,6 +222,11 @@ done <<<"$kubo_dir"$'\n'"$kubo_blocks"
 compare_directory Kubo root "$kubo_dir"
 compare_directory Kubo empty "${kubo_empty#/ipfs/}"
 compare_directory Kubo nested "${kubo_nested#/ipfs/}"
+compare_lookup "$kubo_dir" 'préface 世界.txt'
+compare_lookup "${kubo_nested#/ipfs/}" 'ação.txt'
+compare_absent_lookup "$kubo_dir" 'inexistente 世界.txt'
+compare_absent_lookup "${kubo_empty#/ipfs/}" 'ação.txt'
+printf 'Flat UnixFS lookup matched ipfs resolve for Unicode and absent names.\n'
 request "$QUARKUS_URL/unixfs/file/${kubo_file#/ipfs/}" >"$work/read-by-quarkus.bin"
 cmp "$work/kubo.bin" "$work/read-by-quarkus.bin"
 request "$QUARKUS_URL/unixfs/file/${kubo_file#/ipfs/}/stream" >"$work/streamed-by-quarkus.bin"
@@ -195,6 +244,7 @@ copy_hamt_shard() {
     store_unixfs_block "$cid"
     if (( depth > deepest_shard )); then
         deepest_shard=$depth
+        deepest_cid=$cid
     fi
 }
 
@@ -205,15 +255,24 @@ for fanout in 8 256; do
     hamt_root=$(kubo add -Q --recursive --pin=false --cid-version=1 --max-directory-links=4 \
         --max-hamt-fanout="$fanout" /tmp/hamt)
     width=1
+    deepest_shard=0
     if (( fanout == 8 )); then
         # Ensure root-only storage fails for a real HAMT with subshards.
         store_unixfs_block "$hamt_root"
         expect_invalid_directory "$hamt_root"
-        printf 'DagService rejected a HAMT directory with a missing subshard.\n'
+        branch=$(kubo refs "/ipfs/$hamt_root" | sed -n '1p')
+        kubo ls --size=false --resolve-type=false "/ipfs/$branch" | cut -d' ' -f2- >"$work/branch-names"
+        mapfile -t branch_names <"$work/branch-names"
+        test "${#branch_names[@]}" -ge 2
+        expect_lookup_status "$hamt_root" "${branch_names[0]}" 500
+        walk_hamt_shards "$branch" "$width" copy_hamt_shard 2
+        compare_lookup "$hamt_root" "${branch_names[0]}"
+        compare_lookup "$hamt_root" "${branch_names[1]}"
+        expect_invalid_directory "$hamt_root"
+        printf 'HAMT lookup matched ipfs resolve through a single loaded branch and failed when its required shard was missing.\n'
     else
         width=2
     fi
-    deepest_shard=0
     # Deliberately leave every named entry block in Kubo. DagService only needs the shard blocks.
     walk_hamt_shards "$hamt_root" "$width" copy_hamt_shard 1
     if (( fanout == 8 )); then
@@ -229,6 +288,18 @@ for fanout in 8 256; do
     request "$QUARKUS_URL/unixfs/directory/$hamt_root" | LC_ALL=C sort >"$work/hamt-names-api"
     diff -u "$work/hamt-names-cli" "$work/hamt-names-api"
     printf 'Kubo HAMT (fanout %s, %s shard levels): 81 Unicode name/CID pairs matched ipfs ls.\n' \
+        "$fanout" "$deepest_shard"
+
+    # Entries in the deepest shard share the hash prefix through every ancestor.
+    kubo ls --size=false --resolve-type=false "/ipfs/$deepest_cid" | cut -d' ' -f2- >"$work/collision-names"
+    mapfile -t collision_names <"$work/collision-names"
+    test "${#collision_names[@]}" -ge 2
+    compare_lookup "$hamt_root" "${collision_names[0]}"
+    compare_lookup "$hamt_root" "${collision_names[1]}"
+    compare_lookup "$hamt_root" 'ação 世界 🐘 80.txt'
+    compare_lookup "$hamt_root" 'subdiretório'
+    compare_absent_lookup "$hamt_root" 'inexistente 世界 🐘.txt'
+    printf 'HAMT lookup (fanout %s, %s shard levels) matched ipfs resolve for Unicode, hash collisions and absence.\n' \
         "$fanout" "$deepest_shard"
 done
 

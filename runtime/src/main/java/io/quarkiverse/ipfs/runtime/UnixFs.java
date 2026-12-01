@@ -43,13 +43,17 @@ final class UnixFs {
     static byte[] encodeDirectory(Map<String, String> entries) {
         List<Link> links = entries.entrySet().stream().map(entry -> {
             String name = entry.getKey();
-            if (name.isEmpty() || name.equals(".") || name.equals("..") || name.indexOf('/') >= 0
-                    || name.indexOf(0) >= 0 || !StandardCharsets.UTF_8.newEncoder().canEncode(name)) {
+            if (!validEntryName(name)) {
                 throw new IllegalArgumentException("Invalid UnixFS directory entry name");
             }
             return new Link(Cid.decode(entry.getValue()), ByteString.copyFromUtf8(name), -1);
         }).sorted(Comparator.comparing(Link::name, ByteString.unsignedLexicographicalComparator())).toList();
         return encodeNode(encode(out -> out.writeEnum(1, DIRECTORY)), links);
+    }
+
+    static boolean validEntryName(String name) {
+        return name != null && !name.isEmpty() && !name.equals(".") && !name.equals("..")
+                && name.indexOf('/') < 0 && name.indexOf(0) < 0 && StandardCharsets.UTF_8.newEncoder().canEncode(name);
     }
 
     private static byte[] encodeNode(byte[] data, List<Link> links) {
@@ -168,7 +172,7 @@ final class UnixFs {
     record Link(Cid cid, ByteString name, long totalSize) {
     }
 
-    record HamtLink(Cid cid, String name) {
+    record HamtLink(Cid cid, String name, int bucket) {
     }
 
     record Node(int type, byte[] data, long fileSize, List<Long> blockSizes, List<Link> links, long hashType, long fanout) {
@@ -205,7 +209,7 @@ final class UnixFs {
                         || entryName.indexOf(0) >= 0) {
                     throw new IllegalArgumentException("Invalid UnixFS HAMT entry name");
                 }
-                entries.add(new HamtLink(link.cid(), entryName));
+                entries.add(new HamtLink(link.cid(), entryName, bucket));
             }
             if (occupied.signum() != 0) {
                 throw new IllegalArgumentException("UnixFS HAMT occupied bucket has no link");

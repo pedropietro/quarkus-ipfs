@@ -108,6 +108,15 @@ public class UnixFsResource {
         return dag.listDirectory(cid).thenApply(names -> String.join("\n", names));
     }
 
+    @GET
+    @Path("/directory/{cid}/entry")
+    @Produces(MediaType.TEXT_PLAIN)
+    public CompletionStage<Response> directoryEntry(@PathParam("cid") String cid, @QueryParam("name") String name) {
+        return dag.findDirectoryEntry(cid, name)
+                .thenApply(result -> result.map(entry -> Response.ok("/ipfs/" + entry.cid()).build())
+                        .orElseGet(() -> Response.status(Response.Status.NOT_FOUND).build()));
+    }
+
     /** Load an external block into the local test application for the Kubo fixture. */
     @POST
     @Path("/block/{cid}")
