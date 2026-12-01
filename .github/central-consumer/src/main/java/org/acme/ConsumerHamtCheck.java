@@ -24,12 +24,24 @@ class ConsumerHamtCheck implements ConsumerSmokeTest.HamtCheck {
     @Inject
     Instance<LookupCheck> lookup;
 
+    @Inject
+    Instance<WriteCheck> writer;
+
+    interface WriteCheck {
+        void verify(Path output) throws Exception;
+    }
+
     interface LookupCheck {
         void verify(Path fixture, String root, String fanout) throws Exception;
     }
 
     @Override
     public void verify(Path fixture) throws Exception {
+        var output = System.getenv("IPFS_TEST_HAMT_OUTPUT");
+        if (output != null) {
+            writer.get().verify(Path.of(output));
+        }
+
         var expectedNames = Files.readAllLines(fixture.resolve("names")).stream().sorted().toList();
         for (var fanout : List.of("8", "256")) {
             verifyDirectory(fixture.resolve(fanout), fanout, expectedNames);
