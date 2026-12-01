@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 verify_hamt_consumer() {
-    local sample fanout width cid deepest_shard status
+    local sample fanout width cid deepest_shard deepest_cid status
     local input="$work/hamt"
     mkdir -p "$input"
     docker run -d --name "$kubo" --network "$network" --entrypoint sh "$kubo_image" -ec '
@@ -30,6 +30,9 @@ verify_hamt_consumer() {
             return 1
         fi
         printf '%s\n' "$deepest_shard" >"$sample/depth"
+        if [[ "$hamt_lookup" == true ]]; then
+            prepare_hamt_lookups "$cid" "$deepest_cid" "$sample/lookup.tsv"
+        fi
     done
 
     start_app "$app" "$mode" "$artifact" --network "$network" \
@@ -38,6 +41,30 @@ verify_hamt_consumer() {
     status=$(timeout --kill-after=10s 90s docker wait "$app")
     docker logs "$app"
     test "$status" = 0
+}
+
+
+prepare_hamt_lookups() {
+    local root_cid=$1 shard=$2 manifest=$3 name resolved
+    local KUBO_CONTAINER="$kubo"
+    local -a collisions
+    local absent='inexistente 世界 🐘.txt'
+
+    # Entries in this deepest shard have a common hash prefix through its ancestors.
+    kubo ls --size=false --resolve-type=false "/ipfs/$shard" | LC_ALL=C sort | cut -d' ' -f2- >"$manifest.names"
+    mapfile -t collisions <"$manifest.names"
+    test "${#collisions[@]}" -ge 2
+    for name in "${collisions[0]}" "${collisions[1]}" 'subdiretório'; do
+        resolved=$(resolve_name "$root_cid" "$name")
+        [[ "$resolved" == /ipfs/* ]]
+        printf '%s\t%s\n' "$name" "${resolved#/ipfs/}"
+    done >"$manifest"
+    if resolve_name "$root_cid" "$absent" >"$manifest.missing" 2>&1; then
+        printf 'Kubo unexpectedly resolved an absent name: %s\n' "$absent" >&2
+        return 1
+    fi
+    grep -Eq 'no link named|no such link' "$manifest.missing"
+    printf '%s\t\n' "$absent" >>"$manifest"
 }
 
 kubo() {
@@ -49,5 +76,6 @@ stage_hamt_shard() {
     kubo block get "$cid" </dev/null >"$sample/blocks/$cid"
     if (( depth > deepest_shard )); then
         deepest_shard=$depth
+        deepest_cid=$cid
     fi
 }

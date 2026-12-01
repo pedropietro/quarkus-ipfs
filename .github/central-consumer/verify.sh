@@ -42,6 +42,10 @@ if [[ "$reactor" == true || ! "$ipfs_version" =~ ^0\.([0-9]|1[0-4])\. ]]; then
         kubo-https) paused_upload_nginx=true ;;
     esac
 fi
+hamt_lookup=false
+if [[ "$hamt" == true && ( "$reactor" == true || "$ipfs_version" != 0.15.* ) ]]; then
+    hamt_lookup=true
+fi
 paused_upload_https=false
 if [[ "$scenario" == kubo-https ]]; then
     # Published versions before the HTTP/1 upload fix still support the original HTTPS smoke tests.
@@ -139,6 +143,9 @@ else
     cp -- "$fixture/src/main/java/org/acme/ConsumerSmokeTest.java" "$work/src/main/java/org/acme/"
     if [[ "$hamt" == true ]]; then
         cp -- "$fixture/src/main/java/org/acme/ConsumerHamtCheck.java" "$work/src/main/java/org/acme/"
+    fi
+    if [[ "$hamt_lookup" == true ]]; then
+        cp -- "$fixture/src/main/java/org/acme/ConsumerHamtLookup.java" "$work/src/main/java/org/acme/"
     fi
 fi
 
