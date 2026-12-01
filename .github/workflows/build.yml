@@ -80,6 +80,11 @@ jobs:
             integration-tests/target/quarkus-app "$RUNNER_TEMP/kubo-logs"
           bash integration-tests/src/test/scripts/unixfs-stream.sh jvm integration-tests/target/quarkus-app
 
+      - name: Verify the block and HAMT consumer with an empty Maven cache (JVM)
+        if: matrix.java != '21'
+        timeout-minutes: 10
+        run: bash .github/central-consumer/verify.sh --reactor jvm block
+
       - name: Verify the Kubo-only consumer over HTTPS (JVM)
         if: matrix.java != '21'
         timeout-minutes: 18
@@ -160,6 +165,13 @@ jobs:
           bash integration-tests/src/test/scripts/kubo-ci.sh native \
             "${runners[0]}" "$RUNNER_TEMP/kubo-logs"
           bash integration-tests/src/test/scripts/unixfs-stream.sh native "${runners[0]}"
+
+      - name: Verify the block and HAMT consumer with an empty Maven cache (native)
+        timeout-minutes: 12
+        env:
+          QUARKUS_NATIVE_CONTAINER_BUILD: 'true'
+          QUARKUS_NATIVE_BUILDER_IMAGE: ${{ steps.native-build.outputs.builder_image }}
+        run: bash .github/central-consumer/verify.sh --reactor native block
 
       - name: Verify the Kubo-only consumer over HTTPS (native)
         timeout-minutes: 22
