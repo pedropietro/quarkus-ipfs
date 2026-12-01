@@ -5,14 +5,19 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
 
 import jakarta.inject.Inject;
 
@@ -22,6 +27,7 @@ import org.eclipse.microprofile.context.ThreadContext;
 import io.ipfs.cid.Cid;
 import io.quarkiverse.ipfs.runtime.UnixFs.FileLink;
 import io.quarkiverse.ipfs.runtime.UnixFs.HamtLink;
+import io.quarkiverse.ipfs.runtime.config.IpfsRuntimeConfig;
 import io.smallrye.context.api.ManagedExecutorConfig;
 import io.smallrye.context.api.NamedInstance;
 
@@ -33,6 +39,9 @@ public class DagService {
 
     @Inject
     BlockService blockService;
+
+    @Inject
+    IpfsRuntimeConfig config;
 
     @Inject
     @ManagedExecutorConfig(cleared = ThreadContext.TRANSACTION)
@@ -90,9 +99,9 @@ public class DagService {
                 .thenApply(Cid::toString);
     }
 
-    /** Return entry names in the directory's traversal order. */
+    /** Return entry names with the same traversal order, deadline and cancellation as {@link #listDirectoryEntries}. */
     public CompletableFuture<List<String>> listDirectory(String dirCid) {
-        return listDirectoryEntries(dirCid).thenApply(entries -> entries.stream().map(DirectoryEntry::name).toList());
+        return listDirectory(dirCid, entries -> entries.stream().map(DirectoryEntry::name).toList());
     }
 
     /** A direct UnixFS directory entry with its linked CID. */
@@ -103,17 +112,34 @@ public class DagService {
      * List the direct entries of a UnixFS DAG-PB directory in its encoded order.
      * HAMT directories are traversed depth-first. The immutable result contains entry CIDs
      * without fetching their blocks. Only the blocks that make up the directory are required.
+     * The configured deadline covers the complete listing and expires with {@link TimeoutException}.
+     * Cancelling the returned future stops scheduling further shard reads. An outstanding Bitswap request
+     * may still finish in the underlying transport.
      */
     public CompletableFuture<List<DirectoryEntry>> listDirectoryEntries(String dirCid) {
-        return CompletableFuture.completedFuture(dirCid)
-                .thenCompose(cid -> dagBytes(Cid.decode(cid)))
-                .thenComposeAsync(data -> directoryEntries(UnixFs.decode(data)), executor);
+        return listDirectory(dirCid, Function.identity());
     }
 
-    private CompletableFuture<List<DirectoryEntry>> directoryEntries(UnixFs.Node directory) {
+    private <T> CompletableFuture<T> listDirectory(String dirCid, Function<List<DirectoryEntry>, T> project) {
+        Duration timeout = config.directoryListingTimeout();
+        if (timeout.isZero() || timeout.isNegative()) {
+            return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("quarkus.ipfs.directory-listing-timeout must be positive"));
+        }
+
+        var listing = new DirectoryListing<T>(timeout);
+        CompletableFuture.completedFuture(dirCid)
+                .thenCompose(cid -> listing.read(Cid.decode(cid)))
+                .thenComposeAsync(data -> directoryEntries(UnixFs.decode(data), listing), executor)
+                .thenApply(project)
+                .whenComplete(listing::finish);
+        return listing;
+    }
+
+    private CompletableFuture<List<DirectoryEntry>> directoryEntries(UnixFs.Node directory, DirectoryListing<?> listing) {
         if (directory.isHamtShard()) {
             List<DirectoryEntry> entries = new ArrayList<>();
-            return readHamtShard(directory, directory.fanout(), Long.SIZE, entries, new HashSet<>())
+            return readHamtShard(directory, directory.fanout(), Long.SIZE, entries, new HashSet<>(), listing)
                     .thenApply(ignored -> List.copyOf(entries));
         }
         return CompletableFuture.completedFuture(directory.directoryLinks().stream()
@@ -122,7 +148,7 @@ public class DagService {
     }
 
     private CompletableFuture<Void> readHamtShard(UnixFs.Node shard, long fanout, int hashBits,
-            List<DirectoryEntry> entries, Set<String> names) {
+            List<DirectoryEntry> entries, Set<String> names, DirectoryListing<?> listing) {
         List<HamtLink> links = shard.hamtLinks(fanout);
         int remainingBits = hashBits - Long.numberOfTrailingZeros(fanout);
         if (remainingBits < 0) {
@@ -132,8 +158,9 @@ public class DagService {
         var result = CompletableFuture.<Void> completedFuture(null);
         for (HamtLink link : links) {
             if (link.name().isEmpty()) {
-                result = result.thenCompose(ignored -> dagBytes(link.cid())
-                        .thenComposeAsync(bytes -> readHamtShard(UnixFs.decode(bytes), fanout, remainingBits, entries, names),
+                result = result.thenCompose(ignored -> listing.read(link.cid())
+                        .thenComposeAsync(
+                                bytes -> readHamtShard(UnixFs.decode(bytes), fanout, remainingBits, entries, names, listing),
                                 executor));
             } else {
                 result = result.thenRun(() -> {
@@ -145,6 +172,70 @@ public class DagService {
             }
         }
         return result;
+    }
+
+    private final class DirectoryListing<T> extends CompletableFuture<T> {
+        private final long startedAt = System.nanoTime();
+        private final long timeoutNanos;
+        private CompletableFuture<byte[]> inFlight;
+        private volatile boolean cancelled;
+
+        private DirectoryListing(Duration timeout) {
+            timeoutNanos = TimeUnit.NANOSECONDS.convert(timeout);
+            orTimeout(timeoutNanos, TimeUnit.NANOSECONDS);
+            whenComplete((ignored, failure) -> cancelInFlight());
+        }
+
+        @Override
+        public boolean cancel(boolean mayInterruptIfRunning) {
+            synchronized (this) {
+                cancelled = true;
+            }
+            return super.cancel(mayInterruptIfRunning);
+        }
+
+        private synchronized CompletableFuture<byte[]> read(Cid cid) {
+            if (cancelled || isDone()) {
+                return CompletableFuture.failedFuture(new CancellationException());
+            }
+            if (expired()) {
+                return CompletableFuture.failedFuture(timeoutFailure());
+            }
+            inFlight = dagBytes(cid);
+            return inFlight;
+        }
+
+        private void finish(T value, Throwable failure) {
+            if (cancelled) {
+                return;
+            }
+            if (expired()) {
+                completeExceptionally(timeoutFailure());
+            } else if (failure != null) {
+                completeExceptionally(failure);
+            } else {
+                complete(value);
+            }
+        }
+
+        private void cancelInFlight() {
+            CompletableFuture<byte[]> active;
+            synchronized (this) {
+                active = inFlight;
+                inFlight = null;
+            }
+            if (active != null) {
+                active.cancel(false);
+            }
+        }
+
+        private boolean expired() {
+            return System.nanoTime() - startedAt >= timeoutNanos;
+        }
+
+        private TimeoutException timeoutFailure() {
+            return new TimeoutException("UnixFS directory listing exceeded its deadline");
+        }
     }
 
     private final class FileImport {

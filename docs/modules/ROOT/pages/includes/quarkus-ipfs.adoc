@@ -322,6 +322,27 @@ endif::add-copy-button-to-env-var[]
 |string
 |
 
+a| [[quarkus-ipfs_quarkus-ipfs-directory-listing-timeout]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-directory-listing-timeout[`+++quarkus.ipfs.directory-listing-timeout+++`]##
+ifdef::add-copy-button-to-config-props[]
+config_property_copy_button:+++quarkus.ipfs.directory-listing-timeout+++[]
+endif::add-copy-button-to-config-props[]
+
+
+[.description]
+--
+Maximum time to list a UnixFS directory, including the root and all remote HAMT shard reads. Must be positive.
+
+
+ifdef::add-copy-button-to-env-var[]
+Environment variable: env_var_with_copy_button:+++QUARKUS_IPFS_DIRECTORY_LISTING_TIMEOUT+++[]
+endif::add-copy-button-to-env-var[]
+ifndef::add-copy-button-to-env-var[]
+Environment variable: `+++QUARKUS_IPFS_DIRECTORY_LISTING_TIMEOUT+++`
+endif::add-copy-button-to-env-var[]
+--
+|link:https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/time/Duration.html[Duration] link:#duration-note-anchor-quarkus-ipfs_quarkus-ipfs[icon:question-circle[title=More information about the Duration format]]
+|`+++PT30S+++`
+
 a| [[quarkus-ipfs_quarkus-ipfs-kubo-api-url]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-kubo-api-url[`+++quarkus.ipfs.kubo.api-url+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.kubo.api-url+++[]

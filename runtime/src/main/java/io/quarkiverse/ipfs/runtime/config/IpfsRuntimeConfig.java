@@ -66,6 +66,10 @@ public interface IpfsRuntimeConfig {
      */
     Optional<String> identityPrivateKey();
 
+    /** Maximum time to list a UnixFS directory, including the root and all remote HAMT shard reads. Must be positive. */
+    @WithDefault("PT30S")
+    Duration directoryListingTimeout();
+
     /** Configuration for the Kubo HTTP client. */
     KuboConfig kubo();
 
