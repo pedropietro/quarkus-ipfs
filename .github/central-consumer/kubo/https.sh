@@ -12,7 +12,7 @@ verify_https() {
     printf 'subjectAltName=DNS:kubo-proxy,DNS:redirect-target,DNS:kubo-diagnostic,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' >"$certificates/server.ext"
     openssl x509 -req -in "$certificates/server.csr" -CA "$certificates/ca.pem" -CAkey "$certificates/ca.key" \
         -CAcreateserial -days 2 -extfile "$certificates/server.ext" -out "$certificates/server.pem"
-    sed "s/@KUBO@/$kubo/g" "$fixture/kubo/nginx.conf" >"$certificates/nginx.conf"
+    sed -e "s/@KUBO@/$kubo/g" -e "s/@UPLOAD_PEER@/$app/g" "$fixture/kubo/nginx.conf" >"$certificates/nginx.conf"
 
     if [[ "$rotation_mode" != none ]]; then
         source "$fixture/kubo/rotation.sh"
@@ -39,6 +39,7 @@ verify_https() {
     if [[ "$scenario" == kubo-https ]]; then
         if [[ "$reactor" == true ]]; then
             run_local_policy_check rpc-policy
+            run_https_consumer paused-upload-nginx kubo-proxy paused-upload ca.pem
         fi
         if [[ "$paused_upload_https" == true ]]; then
             # Terminate TLS in the controlled peer so its EOF measures the client's connection.
@@ -99,6 +100,12 @@ run_https_consumer() {
     local expected=$1 host=$2 prefix=$3 ca=$4 token=${5-central-consumer-test} status
     local port=8443 wait_seconds=90 extra_args=()
     case "$expected" in
+        paused-upload-nginx)
+            port=19081
+            wait_seconds=300
+            extra_args=(--add-host kubo-proxy:127.0.0.1 -e "KUBO_TEST_NGINX_HOST=$proxy"
+                -e QUARKUS_IPFS_KUBO_TIMEOUT=10s)
+            ;;
         paused-upload-https)
             port=19080
             extra_args=(--mount "type=bind,src=$work/https/upload.p12,dst=/fixture-upload.p12,readonly"

@@ -16,7 +16,10 @@ import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.DigestOutputStream;
 import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Comparator;
 import java.util.concurrent.CompletableFuture;
@@ -172,13 +175,15 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
     }
 
     @Override
-    public void verifyPausedUploads(boolean https) throws Exception {
+    public void verifyPausedUploads(boolean https, boolean nginx) throws Exception {
         int rounds = https ? 1 : PAUSED_UPLOAD_ROUNDS;
-        var cases = https ? List.of(UploadEnd.REJECT, UploadEnd.CANCEL) : List.of(UploadEnd.values());
-        String protocol = https ? "https" : "http";
+        var cases = https || nginx ? List.of(UploadEnd.REJECT, UploadEnd.CANCEL) : List.of(UploadEnd.values());
+        String protocol = nginx ? "nginx-https" : https ? "https" : "http";
         int failed = 0;
-        try (var server = https ? openTlsServer() : new ServerSocket(19080, 4, InetAddress.getByName("127.0.0.1"));
-                var peers = Executors.newSingleThreadExecutor()) {
+        InetAddress bind = InetAddress.getByName(nginx ? "0.0.0.0" : "127.0.0.1");
+        try (var probe = nginx ? new UploadProxyProbe(System.getenv("KUBO_TEST_NGINX_HOST")) : null;
+                var server = https ? openTlsServer() : new ServerSocket(19080, 4, bind);
+                var peers = Executors.newVirtualThreadPerTaskExecutor()) {
             server.setSoTimeout(WAIT_SECONDS * 1000);
             for (var end : cases) {
                 int passed = 0;
@@ -186,7 +191,7 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
                     var trace = new UploadTrace();
                     String outcome = "pass";
                     try {
-                        verifyPausedUpload(server, peers, end, trace);
+                        verifyPausedUpload(server, peers, end, trace, probe);
                         passed++;
                     } catch (Exception | AssertionError failure) {
                         Throwable cause = failure instanceof ExecutionException ? failure.getCause() : failure;
@@ -218,27 +223,37 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
     }
 
 
-    private void verifyPausedUpload(ServerSocket server, ExecutorService peers, UploadEnd end, UploadTrace trace)
+    private void verifyPausedUpload(ServerSocket server, ExecutorService peers, UploadEnd end, UploadTrace trace,
+            UploadProxyProbe probe)
             throws Exception {
         var preambleSeen = new CountDownLatch(1);
+        var proxyPort = new CompletableFuture<Integer>();
+        var abort = new CountDownLatch(1);
+        var releasePeer = new CountDownLatch(1);
+        var catTail = new CountDownLatch(1);
         var source = new PausedSource(trace);
         var peer = peers.submit(() -> {
             try (var socket = server.accept()) {
                 socket.setSoTimeout(WAIT_SECONDS * 1000);
                 var input = new BufferedInputStream(socket.getInputStream());
-                readRequest(input, Rpc.ADD);
+                proxyPort.complete(readRequest(input, Rpc.ADD.path));
                 if (!readUploadChunk(input)) {
                     throw new AssertionError("Expected a multipart preamble");
                 }
                 trace.mark("preamble-received");
                 preambleSeen.countDown();
                 await(source.paused);
+                await(abort);
                 if (end != UploadEnd.CANCEL) {
                     String connection = end == UploadEnd.REJECT_CONNECTION_CLOSE ? "Connection: close\r\n" : "";
                     trace.mark("http-413-writing");
                     write(socket.getOutputStream(), "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\n"
                             + connection + "\r\n");
                     trace.mark("http-413-flushed");
+                }
+                if (probe != null) {
+                    await(releasePeer);
+                    return null;
                 }
                 trace.mark("peer-awaiting-close");
                 try {
@@ -261,6 +276,8 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
         try {
             await(preambleSeen);
             await(source.paused);
+            var concurrent = probe == null ? null : startConcurrentDownload(server, peers, catTail, trace);
+            abort.countDown();
             if (end == UploadEnd.CANCEL) {
                 trace.mark("caller-cancel-requested");
                 if (!result.cancel(true) || !result.isCancelled()) {
@@ -279,12 +296,23 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
                     trace.mark("caller-observed-http-413");
                 }
             }
+            if (probe != null) {
+                probe.clientClosed(proxyPort.get(WAIT_SECONDS, TimeUnit.SECONDS)).get(WAIT_SECONDS, TimeUnit.SECONDS);
+                trace.mark("client-facing-closed");
+                releasePeer.countDown();
+                catTail.countDown();
+                concurrent.verify();
+                trace.mark("concurrent-sha256-verified");
+            }
             // Allow the peer's own read timeout to surface before the collector gives up.
             peer.get(WAIT_SECONDS + 2, TimeUnit.SECONDS);
             // The aborted request must not prevent further work while its caller still holds the source.
             verifyResponse(server, peers, Rpc.ADD, Wire.EXACT_LIMIT);
             trace.mark("next-upload-succeeded");
         } finally {
+            abort.countDown();
+            releasePeer.countDown();
+            catTail.countDown();
             trace.mark("source-release");
             source.resume.countDown();
             result.cancel(true);
@@ -293,6 +321,53 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
             }
         }
     }
+
+    private ConcurrentDownload startConcurrentDownload(ServerSocket server, ExecutorService peers, CountDownLatch tail,
+            UploadTrace trace) throws Exception {
+        byte[] bytes = new byte[128 * 1024];
+        Arrays.fill(bytes, (byte) 0x5a);
+        var upstream = peers.submit(() -> {
+            try (var socket = server.accept()) {
+                socket.setSoTimeout(WAIT_SECONDS * 1000);
+                readRequest(socket.getInputStream(), "/api/v0/cat?");
+                var output = socket.getOutputStream();
+                write(output, "HTTP/1.1 200 OK\r\nContent-Length: " + bytes.length + "\r\nX-Content-Length: "
+                        + bytes.length + "\r\n\r\n");
+                output.write(bytes, 0, 4096);
+                output.flush();
+                await(tail);
+                output.write(bytes, 4096, bytes.length - 4096);
+                output.flush();
+            }
+            return null;
+        });
+        var firstBytes = new CountDownLatch(1);
+        var actual = MessageDigest.getInstance("SHA-256");
+        var destination = new DigestOutputStream(OutputStream.nullOutputStream(), actual) {
+            @Override
+            public void write(byte[] buffer, int offset, int length) throws IOException {
+                super.write(buffer, offset, length);
+                firstBytes.countDown();
+            }
+        };
+        var result = kubo.writeFile(FILE_CID, destination);
+        await(firstBytes);
+        trace.mark("concurrent-first-bytes");
+        return new ConcurrentDownload(result, upstream, actual, MessageDigest.getInstance("SHA-256").digest(bytes),
+                bytes.length);
+    }
+
+    private record ConcurrentDownload(CompletableFuture<Long> result, java.util.concurrent.Future<?> upstream,
+            MessageDigest digest, byte[] expected, int size) {
+
+        void verify() throws Exception {
+            if (result.get(WAIT_SECONDS, TimeUnit.SECONDS) != size || !Arrays.equals(expected, digest.digest())) {
+                throw new IOException("Concurrent download size or SHA-256 changed");
+            }
+            upstream.get(WAIT_SECONDS, TimeUnit.SECONDS);
+        }
+    }
+
 
     private static final class PausedSource extends InputStream {
         private final UploadTrace trace;
@@ -349,16 +424,26 @@ class KuboRpcPolicyCheck implements KuboSmokeTest.RpcPolicyCheck {
 
 
     private static void readRequest(InputStream input, Rpc rpc) throws IOException {
-        if (!line(input).startsWith("POST " + rpc.path)) {
-            throw new IOException("Unexpected RPC. Expected " + rpc);
+        readRequest(input, rpc.path);
+    }
+
+    private static int readRequest(InputStream input, String path) throws IOException {
+        if (!line(input).startsWith("POST " + path)) {
+            throw new IOException("Unexpected RPC. Expected " + path);
         }
         boolean authenticated = false;
+        int proxyPort = -1;
+        String portHeader = "X-Fixture-Frontend-Port:";
         for (String header; !(header = line(input)).isEmpty();) {
             authenticated |= header.equalsIgnoreCase("Authorization: Bearer central-consumer-test");
+            if (header.regionMatches(true, 0, portHeader, 0, portHeader.length())) {
+                proxyPort = Integer.parseInt(header.substring(portHeader.length()).trim());
+            }
         }
         if (!authenticated) {
             throw new IOException("Missing fixture authorization");
         }
+        return proxyPort;
     }
 
     private static boolean readUploadChunk(InputStream input) throws IOException {
