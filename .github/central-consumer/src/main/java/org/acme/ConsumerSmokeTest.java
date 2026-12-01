@@ -1,8 +1,10 @@
 package org.acme;
 
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 
 import io.ipfs.cid.Cid;
@@ -15,6 +17,13 @@ public class ConsumerSmokeTest implements QuarkusApplication {
 
     @Inject
     BlockService blocks;
+
+    @Inject
+    Instance<HamtCheck> hamt;
+
+    interface HamtCheck {
+        void verify(Path fixture) throws Exception;
+    }
 
     @Override
     public int run(String... args) throws Exception {
@@ -30,6 +39,10 @@ public class ConsumerSmokeTest implements QuarkusApplication {
         }
 
         System.out.printf("Maven Central consumer wrote and read %d bytes by CID %s%n", restored.length, cid);
+        var fixture = System.getenv("IPFS_TEST_HAMT_FIXTURE");
+        if (fixture != null) {
+            hamt.get().verify(Path.of(fixture));
+        }
         return 0;
     }
 }

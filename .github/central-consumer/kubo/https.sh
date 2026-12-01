@@ -39,6 +39,8 @@ verify_https() {
     if [[ "$scenario" == kubo-https ]]; then
         if [[ "$reactor" == true ]]; then
             run_local_policy_check rpc-policy
+        fi
+        if [[ "$paused_upload_nginx" == true ]]; then
             run_https_consumer paused-upload-nginx kubo-proxy paused-upload ca.pem
         fi
         if [[ "$paused_upload_https" == true ]]; then

@@ -2,6 +2,7 @@
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/kubo-test-lib.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/kubo-hamt-fixture.sh"
 
 work=$(mktemp -d)
 app=
@@ -189,38 +190,16 @@ expect_invalid_directory() {
     test "$status" = 500
 }
 
-# Read the structural links from Kubo's DAG-JSON. The numeric prefix alone identifies a subshard.
-copy_hamt_shards() {
-    local cid=$1 width=$2 depth=$3 children child
+copy_hamt_shard() {
+    local cid=$1 depth=$2
     store_unixfs_block "$cid"
     if (( depth > deepest_shard )); then
         deepest_shard=$depth
     fi
-    children=$(kubo dag get --output-codec=dag-json "$cid" </dev/null |
-        sed 's/},{/}\n{/g' |
-        sed -nE 's/.*"Hash":\{"\/":"([^"]+)"\},"Name":"[0-9A-F]{'"$width"'}",.*/\1/p')
-    if [[ -n "$children" ]]; then
-        while IFS= read -r child; do
-            copy_hamt_shards "$child" "$width" "$((depth + 1))"
-        done <<<"$children"
-    fi
 }
 
-# Send filenames as UTF-8 bytes across Docker hosts.
-docker exec -i "$KUBO_CONTAINER" sh -es <<'HAMT_FIXTURE'
-mkdir -p "/tmp/hamt/subdiretório"
-cd /tmp/hamt
-for i in $(seq 1 80); do
-    printf "payload %s\n" "$i" >"ação 世界 🐘 $i.txt"
-done
-printf "nested file\n" >"subdiretório/arquivo.txt"
-HAMT_FIXTURE
-{
-    for i in $(seq 1 80); do
-        printf 'ação 世界 🐘 %s.txt\n' "$i"
-    done
-    printf 'subdiretório\n'
-} | LC_ALL=C sort >"$work/hamt-names-expected"
+prepare_hamt_directory "$KUBO_CONTAINER"
+expected_hamt_names | LC_ALL=C sort >"$work/hamt-names-expected"
 
 for fanout in 8 256; do
     hamt_root=$(kubo add -Q --recursive --pin=false --cid-version=1 --max-directory-links=4 \
@@ -236,7 +215,7 @@ for fanout in 8 256; do
     fi
     deepest_shard=0
     # Deliberately leave every named entry block in Kubo. DagService only needs the shard blocks.
-    copy_hamt_shards "$hamt_root" "$width" 1
+    walk_hamt_shards "$hamt_root" "$width" copy_hamt_shard 1
     if (( fanout == 8 )); then
         test "$deepest_shard" -ge 3
     fi

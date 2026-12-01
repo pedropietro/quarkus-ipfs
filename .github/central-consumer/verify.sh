@@ -33,6 +33,15 @@ case "$scenario" in
     kubo-readiness|kubo-readiness-no-health) readiness=true ;;
     *) printf 'Unknown consumer scenario: %s\n' "$scenario" >&2; exit 1 ;;
 esac
+hamt=false
+paused_upload_nginx=false
+# These APIs and the Nginx fixture are part of the 0.15 release surface.
+if [[ "$reactor" == true || ! "$ipfs_version" =~ ^0\.([0-9]|1[0-4])\. ]]; then
+    case "$scenario" in
+        block) hamt=true ;;
+        kubo-https) paused_upload_nginx=true ;;
+    esac
+fi
 paused_upload_https=false
 if [[ "$scenario" == kubo-https ]]; then
     # Published versions before the HTTP/1 upload fix still support the original HTTPS smoke tests.
@@ -126,7 +135,11 @@ quarkus.tls.kubo.trust-store.pem.certs=${KUBO_TEST_CA}
 PROPERTIES
     fi
 else
-    cp -R -- "$fixture/src" "$work/"
+    mkdir -p "$work/src/main/java/org/acme"
+    cp -- "$fixture/src/main/java/org/acme/ConsumerSmokeTest.java" "$work/src/main/java/org/acme/"
+    if [[ "$hamt" == true ]]; then
+        cp -- "$fixture/src/main/java/org/acme/ConsumerHamtCheck.java" "$work/src/main/java/org/acme/"
+    fi
 fi
 
 stage_artifact() {
@@ -173,6 +186,7 @@ PYTHON
 else
     printf 'Resolving Quarkus IPFS %s with an empty local Maven repository (%s, %s).\n' "$ipfs_version" "$mode" "$scenario"
 fi
+mkdir -- "$work/repository"
 python3 -B "$root/.github/scripts/maven_verify.py" --package "$root/mvnw" \
     -s "$work/settings.xml" -gs "$work/global-settings.xml" "-Dmaven.repo.local=$work/repository" \
     "-Dipfs.version=$ipfs_version" "-Dquarkus.version=$quarkus_version" "${package_args[@]}"
@@ -196,7 +210,7 @@ else
     artifact=target/quarkus-app
 fi
 
-if [[ "$scenario" == block ]]; then
+if [[ "$scenario" == block && "$hamt" == false ]]; then
     if [[ "$mode" == native ]]; then
         timeout --kill-after=10s 90s "$artifact" -Dquarkus.ipfs.run-bitswap=false
     else
@@ -211,6 +225,11 @@ network="quarkus-central-kubo-$$-$RANDOM"
 kubo="$network-kubo"
 app="$network-app"
 docker network create --internal "$network" >/dev/null
+if [[ "$hamt" == true ]]; then
+    source "$fixture/kubo/hamt.sh"
+    verify_hamt_consumer
+    exit
+fi
 docker run -d --name "$kubo" --network "$network" --entrypoint sh "$kubo_image" -ec '
     if [ ! -f "${IPFS_PATH:-/data/ipfs}/config" ]; then
         ipfs init --profile=server
