@@ -50,6 +50,10 @@ hamt_write=false
 if [[ "$hamt" == true && ( "$reactor" == true || ! "$ipfs_version" =~ ^0\.([0-9]|1[0-6])\. ) ]]; then
     hamt_write=true
 fi
+hamt_sized_write=false
+if [[ "$hamt_write" == true && ( "$reactor" == true || "$ipfs_version" != 0.17.* ) ]]; then
+    hamt_sized_write=true
+fi
 paused_upload_https=false
 if [[ "$scenario" == kubo-https ]]; then
     # Published versions before the HTTP/1 upload fix still support the original HTTPS smoke tests.
@@ -153,6 +157,9 @@ else
     fi
     if [[ "$hamt_write" == true ]]; then
         cp -- "$fixture/src/main/java/org/acme/ConsumerHamtWriter.java" "$work/src/main/java/org/acme/"
+    fi
+    if [[ "$hamt_sized_write" == true ]]; then
+        cp -- "$fixture/src/main/java/org/acme/ConsumerHamtSizedWrites.java" "$work/src/main/java/org/acme/"
     fi
 fi
 
