@@ -17,6 +17,11 @@
 
 Quarkus IPFS incorpora um nó Peergos Nabu em uma aplicação Quarkus. Injete serviços via CDI para armazenar e recuperar blocos por CID, gerenciar conexões com outros nós e trabalhar com DAGs e IPNS. A extensão é experimental.
 
+## 0.17.0
+
+- `DagService.makeHamtDirectory` grava diretórios UnixFS HAMT, inclusive diretórios vazios. Cada entrada informa o CID alvo e o tamanho cumulativo do DAG (`Tsize`). O fanout padrão é 256.
+- A suíte de interoperabilidade verifica a listagem e a resolução no Kubo dos diretórios gravados pelo nó embutido. O consumidor Maven independente executa as mesmas verificações com cache vazio em JVM e nativo.
+
 ## 0.16.0
 
 - O `DagService.findDirectoryEntry` busca uma entrada direta pelo nome exato em diretórios planos e HAMT. Devolve um `Optional` vazio para um nome ausente e falha se faltar um shard necessário.
@@ -86,7 +91,7 @@ Adicione esta dependência à seção `<dependencies>` do `pom.xml` da aplicaç�
 <dependency>
     <groupId>io.github.pedropietro</groupId>
     <artifactId>quarkus-ipfs</artifactId>
-    <version>0.16.0</version>
+    <version>0.17.0</version>
 </dependency>
 ```
 
@@ -237,7 +242,7 @@ Execute o script com o JAR empacotado ou com o executável nativo para Linux. El
 
 ```sh
 bash integration-tests/src/test/scripts/kubo-ipns.sh jvm integration-tests/target/quarkus-app
-bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.16.0-runner
+bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.17.0-runner
 ```
 
 ### Teste de UnixFS com Kubo
