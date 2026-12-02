@@ -40,8 +40,13 @@ public class UnixFsResource {
     @Path("/file")
     @Consumes(MediaType.APPLICATION_OCTET_STREAM)
     @Produces(MediaType.TEXT_PLAIN)
-    public CompletionStage<String> addFile(byte[] bytes) {
-        return dag.addFile(new ByteArrayInputStream(bytes));
+    public CompletionStage<String> addFile(byte[] bytes, @QueryParam("withSize") boolean withSize) {
+        var input = new ByteArrayInputStream(bytes);
+        return withSize ? dag.addFileWithSize(input).thenApply(UnixFsResource::formatLink) : dag.addFile(input);
+    }
+
+    private static String formatLink(DirectoryLink link) {
+        return link.cid() + " " + link.tsize();
     }
 
     @GET
@@ -100,7 +105,8 @@ public class UnixFsResource {
     @Path("/directory/hamt")
     @Consumes(MediaType.TEXT_PLAIN)
     @Produces(MediaType.TEXT_PLAIN)
-    public CompletionStage<String> makeHamtDirectory(String listing, @QueryParam("fanout") Integer fanout) {
+    public CompletionStage<String> makeHamtDirectory(String listing, @QueryParam("fanout") Integer fanout,
+            @QueryParam("withSize") boolean withSize) {
         var entries = new LinkedHashMap<String, DirectoryLink>();
         if (listing != null) {
             for (String line : listing.lines().toList()) {
@@ -108,7 +114,13 @@ public class UnixFsResource {
                 entries.put(fields[2], new DirectoryLink(fields[1], Long.parseLong(fields[0])));
             }
         }
-        var result = fanout == null ? dag.makeHamtDirectory(entries) : dag.makeHamtDirectory(entries, fanout);
+        CompletionStage<String> result;
+        if (withSize) {
+            var link = fanout == null ? dag.makeHamtDirectoryWithSize(entries) : dag.makeHamtDirectoryWithSize(entries, fanout);
+            result = link.thenApply(UnixFsResource::formatLink);
+        } else {
+            result = fanout == null ? dag.makeHamtDirectory(entries) : dag.makeHamtDirectory(entries, fanout);
+        }
         return result.exceptionally(failure -> {
             Throwable cause = failure instanceof CompletionException wrapped ? wrapped.getCause() : failure;
             if (cause instanceof IllegalArgumentException || cause instanceof ArithmeticException) {

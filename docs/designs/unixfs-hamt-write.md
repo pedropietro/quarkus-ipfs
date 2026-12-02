@@ -7,6 +7,18 @@
 - `DirectoryLink(String cid, long tsize)` carrega um CID válido (v0 ou v1) e o tamanho cumulativo do DAG referenciado, entre zero e `Long.MAX_VALUE`. O chamador fornece o valor. O gravador pode montar links para blocos ausentes e dispensa qualquer leitura local ou remota dos alvos para inferir o tamanho.
 - O método escolhido pelo chamador define o formato, inclusive para mapas vazios. `makeDirectory(Map<String, String>)` mantém a codificação plana atual. Os métodos de leitura aceitam diretórios planos, HAMT e os CIDs legados já suportados.
 
+## Composição de diretórios na v0.18.0
+
+`addFileWithSize(InputStream)` retorna o CID e o tamanho cumulativo do arquivo já calculado pelo importador. `makeHamtDirectoryWithSize(Map<String, DirectoryLink>)` retorna os mesmos dados para a raiz HAMT. A sobrecarga com `int fanout` seleciona o fanout. O `DirectoryLink` retornado pode ser usado diretamente como entrada de um diretório pai.
+
+```java
+var file = dag.addFileWithSize(input).join();
+var nested = dag.makeHamtDirectoryWithSize(Map.of("arquivo.bin", file)).join();
+var root = dag.makeHamtDirectoryWithSize(Map.of("subdiretório", nested)).join();
+```
+
+O tamanho inclui os bytes serializados dos blocos, contando cada link quando um CID se repete. Os métodos que retornam apenas o CID continuam disponíveis. O chamador continua dono do stream. Cancelar o future da importação impede a próxima leitura de chunk. Uma leitura já iniciada pode terminar.
+
 ## Codificação e Tsize
 
 1. Aplicar `murmur3-x64-64` (`0x22`, semente zero) aos bytes do nome, usando a primeira palavra de 64 bits de Murmur3 x64-128. Consumir o hash do bit mais significativo ao menos significativo em grupos de `log2(fanout)` bits. Entradas no mesmo bucket formam um subshard, onde o próximo grupo decide a posição. Se os grupos completos se esgotarem antes de separar as entradas, falhar sem gravar uma raiz parcial.

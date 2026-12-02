@@ -17,11 +17,13 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.google.protobuf.CodedInputStream;
 
@@ -43,7 +45,7 @@ public class UnixFsHamtWriteVectorIT {
         List<Link> expected = rows("entries.tsv", vector).stream()
                 .map(row -> new Link(row[1], row[2], Long.parseLong(row[3]))).toList();
 
-        dagSize(blocks, root);
+        long expectedSize = dagSize(blocks::get, root);
         var leaves = new ArrayList<Link>();
         var shards = new ArrayList<String>();
         assertEquals(expectedDepth, collectLeaves(blocks, root, Integer.toHexString(fanout - 1).length(), leaves, shards));
@@ -54,8 +56,10 @@ public class UnixFsHamtWriteVectorIT {
         for (String cid : blocks.keySet()) {
             given().delete("/ipfs/block/{cid}", cid).then().statusCode(204);
         }
-        assertWritesShards(fanout == 256 ? null : fanout, expected, root, shards, blocks);
-        assertWritesShards(fanout, expected.reversed(), root, shards, blocks);
+        Integer defaultOrExplicit = fanout == 256 ? null : fanout;
+        assertWritesShards(defaultOrExplicit, expected, root, null, shards, blocks);
+        assertWritesShards(defaultOrExplicit, expected, root, expectedSize, shards, blocks);
+        assertWritesShards(fanout, expected.reversed(), root, expectedSize, shards, blocks);
 
         blocks.forEach((cid, bytes) -> {
             if (!shards.contains(cid)) {
@@ -98,7 +102,52 @@ public class UnixFsHamtWriteVectorIT {
         }
     }
 
-    private static void assertWritesShards(Integer fanout, List<Link> entries, String root, List<String> shards,
+    @Test
+    void composesSizedFilesAndDirectoriesWithoutChangingFileCids() throws IOException {
+        assertEquals("bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku 0", addFileWithSize(new byte[0]));
+        assertEquals("bafkreibruh455iawsviqslif5c7uurdcfdemh22mtnytyzvnzn75kpejxy 262144",
+                addFileWithSize(UnixFsResourceTest.contents(262144)));
+
+        String file = addFileWithSize(UnixFsResourceTest.contents(262144 + 123));
+        assertEquals("bafybeigfexozv7b4huz4kv2dp5ma4ew3wty6h3fgu3savgtsz2dxmvuwum", file.split(" ")[0]);
+        assertEquals(dagSize(UnixFsHamtWriteVectorIT::getBlock, file.split(" ")[0]), Long.parseLong(file.split(" ")[1]));
+
+        String empty = createSizedHamt("");
+        assertEquals("bafybeifoplefg5piy3pjhlp73q7unqx4hwecxeu7opfqfmg352pkpljt6m 9", empty);
+        String nested = createSizedHamt(toHamtEntry(file, "dados.bin"));
+        String parent = createSizedHamt(toHamtEntry(nested, "cópia") + "\n" + toHamtEntry(nested, "subdiretório")
+                + "\n" + toHamtEntry(empty, "vazio"));
+        String[] root = parent.split(" ");
+        assertEquals(dagSize(UnixFsHamtWriteVectorIT::getBlock, root[0]), Long.parseLong(root[1]));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void cancellingEitherFileImportStopsFurtherChunkReads(boolean withSize) {
+        given().queryParam("withSize", withSize).post("/unixfs-import-probe")
+                .then().statusCode(204);
+    }
+
+    private static String addFileWithSize(byte[] bytes) {
+        return given().queryParam("withSize", true).contentType("application/octet-stream").body(bytes)
+                .post("/unixfs/file").then().statusCode(200).extract().asString();
+    }
+
+    private static String toHamtEntry(String link, String name) {
+        String[] fields = link.split(" ");
+        return fields[1] + "\t" + fields[0] + "\t" + name;
+    }
+
+    private static String createSizedHamt(String listing) {
+        return given().queryParam("withSize", true).contentType("text/plain; charset=UTF-8").body(listing)
+                .post("/unixfs/directory/hamt").then().statusCode(200).extract().asString();
+    }
+
+    private static byte[] getBlock(String cid) {
+        return given().get("/ipfs/block/{cid}", cid).then().statusCode(200).extract().asByteArray();
+    }
+
+    private static void assertWritesShards(Integer fanout, List<Link> entries, String root, Long tsize, List<String> shards,
             Map<String, byte[]> blocks) {
         for (String cid : shards) {
             given().delete("/ipfs/block/{cid}", cid).then().statusCode(204);
@@ -110,7 +159,9 @@ public class UnixFsHamtWriteVectorIT {
         }
         String listing = entries.stream().map(entry -> entry.tsize() + "\t" + entry.cid() + "\t" + entry.name())
                 .collect(Collectors.joining("\n"));
-        request.body(listing).post("/unixfs/directory/hamt").then().statusCode(200).body(is(root));
+        String expected = tsize == null ? root : root + " " + tsize;
+        request.queryParam("withSize", tsize != null).body(listing)
+                .post("/unixfs/directory/hamt").then().statusCode(200).body(is(expected));
 
         for (String cid : shards) {
             given().get("/ipfs/block/{cid}/has", cid).then().statusCode(200).body(is("true"));
@@ -133,8 +184,8 @@ public class UnixFsHamtWriteVectorIT {
         return depth;
     }
 
-    private static long dagSize(Map<String, byte[]> blocks, String cid) throws IOException {
-        byte[] bytes = blocks.get(cid);
+    private static long dagSize(Function<String, byte[]> blocks, String cid) throws IOException {
+        byte[] bytes = blocks.apply(cid);
         assertNotNull(bytes, cid);
         long size = bytes.length;
         if (Cid.decode(cid).codec == Cid.Codec.DagProtobuf) {
