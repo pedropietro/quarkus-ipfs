@@ -84,7 +84,7 @@ verify_written_hamt() {
         kubo ls --size=false --resolve-type=false "/ipfs/$empty" >"$sample/empty-ls"
         test ! -s "$sample/empty-ls"
 
-        while IFS=$'\t' read -r cid name; do
+        while IFS=$'\t' read -r cid name _; do
             resolved=$(resolve_name "$root_cid" "$name")
             if [[ "$resolved" != "/ipfs/$cid" ]]; then
                 printf 'ipfs resolve for %s in %s: expected /ipfs/%s, got %s\n' \
@@ -97,6 +97,9 @@ verify_written_hamt() {
             return 1
         fi
         grep -Eq 'no link named|no such link' "$sample/missing"
+        if [[ "$hamt_sized_write" == true ]]; then
+            python3 -B "$fixture/kubo/hamt-size.py" "$kubo" "$output/blocks" "$sample"
+        fi
         printf 'Maven Central consumer wrote HAMT fanout=%s shardLevels=%s verified by ipfs ls and ipfs resolve.\n' \
             "$fanout" "$deepest_shard"
     done
