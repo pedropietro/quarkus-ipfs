@@ -11,6 +11,8 @@ Use the Maven coordinates `io.github.pedropietro:quarkus-ipfs` with a published 
 Configure JitPack in the consumer if its repository policy requires it.
 The README includes a complete REST resource that injects `BlockService`, writes a block, and reads it by CID. https://github.com/pedropietro/quarkus-ipfs#quick-start[Installation and CDI example]
 
+To upgrade from 0.18.0, follow the xref:migration-1.0.0.adoc[1.0.0 migration guide].
+
 == UnixFS files and directories
 
 Use `DagService` to add files, read a file by its root CID, and create or list named directory entries.
