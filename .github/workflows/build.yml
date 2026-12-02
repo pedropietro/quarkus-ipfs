@@ -72,13 +72,15 @@ jobs:
         if: matrix.java == '21'
         run: python3 -B -m unittest discover -s .github/scripts -v
 
-      - name: Verify Kubo interoperability and UnixFS streaming (JVM)
+      - name: Verify Kubo interoperability, UnixFS streaming and FILE persistence (JVM)
         if: matrix.java != '21'
         timeout-minutes: 8
         run: |
           bash integration-tests/src/test/scripts/kubo-ci.sh jvm \
             integration-tests/target/quarkus-app "$RUNNER_TEMP/kubo-logs"
           bash integration-tests/src/test/scripts/unixfs-stream.sh jvm integration-tests/target/quarkus-app
+          bash integration-tests/src/test/scripts/unixfs-hamt-file.sh jvm integration-tests/target/quarkus-app \
+            2>&1 | tee "$RUNNER_TEMP/kubo-logs/unixfs-hamt-file.log"
 
       - name: Verify the block and HAMT consumer with an empty Maven cache (JVM)
         if: matrix.java != '21'
@@ -152,7 +154,7 @@ jobs:
             -Dquarkus.native.container-build=true "-Dquarkus.native.builder-image=$builder_digest" \
             -Dnative.surefire.skip=true
 
-      - name: Verify Kubo interoperability and UnixFS streaming (native)
+      - name: Verify Kubo interoperability, UnixFS streaming and FILE persistence (native)
         timeout-minutes: 8
         env:
           APP_IMAGE: ${{ steps.native-build.outputs.builder_image }}
@@ -166,6 +168,8 @@ jobs:
           bash integration-tests/src/test/scripts/kubo-ci.sh native \
             "${runners[0]}" "$RUNNER_TEMP/kubo-logs"
           bash integration-tests/src/test/scripts/unixfs-stream.sh native "${runners[0]}"
+          bash integration-tests/src/test/scripts/unixfs-hamt-file.sh native "${runners[0]}" \
+            2>&1 | tee "$RUNNER_TEMP/kubo-logs/unixfs-hamt-file.log"
 
       - name: Verify the block and HAMT consumer with an empty Maven cache (native)
         timeout-minutes: 12
