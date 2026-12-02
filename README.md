@@ -19,6 +19,12 @@ Quarkus IPFS embeds a Peergos Nabu node in a Quarkus application. Inject CDI ser
 
 See the [public compatibility contract](docs/designs/public-contract.md) for the CDI API, configuration and Nabu boundary.
 
+## 1.0.0
+
+- The public compatibility contract covers the CDI APIs, configuration keys, and Nabu and IPFS types exposed by the extension.
+- The upgrade suite checks that reopening a `FILE` volume written by 0.18.0 with the same key preserves the Peer ID, bytes, and CIDs of files and flat and HAMT directories in JVM and native mode.
+- The [migration guide](docs/modules/ROOT/pages/migration-1.0.0.adoc) covers verification and rollback.
+
 ## 0.18.0
 
 - `DagService.addFileWithSize` and `makeHamtDirectoryWithSize` return a `DirectoryLink` with the CID and cumulative DAG size (`Tsize`) for use in a parent directory.
@@ -98,7 +104,7 @@ Add this dependency under `<dependencies>` in your application's `pom.xml`.
 <dependency>
     <groupId>io.github.pedropietro</groupId>
     <artifactId>quarkus-ipfs</artifactId>
-    <version>0.18.0</version>
+    <version>1.0.0</version>
 </dependency>
 ```
 
@@ -251,7 +257,7 @@ It checks publication and resolution in both directions, including a V2-only rec
 
 ```sh
 bash integration-tests/src/test/scripts/kubo-ipns.sh jvm integration-tests/target/quarkus-app
-bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.18.0-runner
+bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-1.0.0-runner
 ```
 
 ### Verify UnixFS with Kubo
