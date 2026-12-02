@@ -68,8 +68,23 @@ public class DagService {
      * The caller owns the input stream.
      */
     public CompletableFuture<String> addFile(InputStream data) {
+        return importFile(data, root -> root.cid().toString());
+    }
+
+    /**
+     * Store a file and return its root CID and cumulative DAG size in bytes.
+     * The result can be used directly as an entry in {@link #makeHamtDirectory(Map)}.
+     * The caller owns the input stream. Cancellation stops scheduling further chunk reads.
+     *
+     * @see #addFile(InputStream)
+     */
+    public CompletableFuture<DirectoryLink> addFileWithSize(InputStream data) {
+        return importFile(data, root -> new DirectoryLink(root.cid().toString(), root.dagSize()));
+    }
+
+    private <T> CompletableFuture<T> importFile(InputStream data, Function<FileLink, T> resultMapper) {
         Objects.requireNonNull(data, "data");
-        var importer = new FileImport(data);
+        var importer = new FileImport<>(data, resultMapper);
         importer.readNext();
         return importer.result;
     }
@@ -130,6 +145,27 @@ public class DagService {
      * @param fanout power of two from 8 through 1024, shared by all shards
      */
     public CompletableFuture<String> makeHamtDirectory(Map<String, DirectoryLink> entries, int fanout) {
+        return makeHamtDirectoryWithSize(entries, fanout).thenApply(DirectoryLink::cid);
+    }
+
+    /**
+     * Store a UnixFS HAMT directory with fanout 256 and return its root CID and cumulative DAG size.
+     *
+     * @see #makeHamtDirectoryWithSize(Map, int)
+     */
+    public CompletableFuture<DirectoryLink> makeHamtDirectoryWithSize(Map<String, DirectoryLink> entries) {
+        return makeHamtDirectoryWithSize(entries, DEFAULT_HAMT_FANOUT);
+    }
+
+    /**
+     * Store a UnixFS HAMT directory with the given fanout and return a link suitable for a parent directory.
+     * The size includes the root and the cumulative sizes of its links, counting each occurrence of a repeated CID.
+     *
+     * @param entries exact UnixFS names mapped to target CIDs and cumulative DAG sizes in bytes
+     * @param fanout power of two from 8 through 1024, shared by all shards
+     * @see #makeHamtDirectory(Map, int)
+     */
+    public CompletableFuture<DirectoryLink> makeHamtDirectoryWithSize(Map<String, DirectoryLink> entries, int fanout) {
         return CompletableFuture.completedFuture(entries)
                 .thenApply(LinkedHashMap::new)
                 .thenApplyAsync(snapshot -> {
@@ -139,10 +175,10 @@ public class DagService {
                     return snapshot.entrySet().stream().map(DagService::hamtEntry).toList();
                 }, executor)
                 .thenCompose(input -> storeHamtShard(input, fanout, Long.SIZE))
-                .thenApply(root -> root.cid().toString());
+                .thenApply(root -> new DirectoryLink(root.cid().toString(), root.totalSize()));
     }
 
-    /** A HAMT link target and the cumulative size of its DAG, including serialized blocks. */
+    /** A UnixFS link target and the cumulative size of its DAG, including serialized blocks. */
     public record DirectoryLink(String cid, long tsize) {
     }
 
@@ -391,13 +427,15 @@ public class DagService {
         }
     }
 
-    private final class FileImport {
+    private final class FileImport<T> {
         private final InputStream input;
-        private final CompletableFuture<String> result = new CompletableFuture<>();
+        private final Function<FileLink, T> resultMapper;
+        private final CompletableFuture<T> result = new CompletableFuture<>();
         private final List<List<FileLink>> levels = new ArrayList<>();
 
-        private FileImport(InputStream input) {
+        private FileImport(InputStream input, Function<FileLink, T> resultMapper) {
             this.input = input;
+            this.resultMapper = resultMapper;
         }
 
         private void readNext() {
@@ -411,7 +449,7 @@ public class DagService {
                             if (failure != null) {
                                 result.completeExceptionally(failure);
                             } else if (root != null) {
-                                result.complete(root.cid().toString());
+                                result.complete(resultMapper.apply(root));
                             } else {
                                 readNext();
                             }
