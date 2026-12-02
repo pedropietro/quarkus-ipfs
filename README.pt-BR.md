@@ -19,6 +19,12 @@ Quarkus IPFS incorpora um nó Peergos Nabu em uma aplicação Quarkus. Injete se
 
 Consulte o [contrato público de compatibilidade](docs/designs/public-contract.md) para as APIs CDI, a configuração e a fronteira com o Nabu.
 
+## 1.0.0
+
+- O contrato público de compatibilidade cobre as APIs CDI, as chaves de configuração e os tipos do Nabu e do IPFS expostos pela extensão.
+- A suíte de atualização verifica se reabrir um volume `FILE` gravado pela v0.18.0 com a mesma chave preserva o Peer ID, os bytes e os CIDs de arquivos e diretórios planos e HAMT em JVM e nativo.
+- O [guia de migração](docs/modules/ROOT/pages/migration-1.0.0.adoc) descreve a validação e o rollback.
+
 ## 0.18.0
 
 - `DagService.addFileWithSize` e `makeHamtDirectoryWithSize` devolvem um `DirectoryLink` com o CID e o tamanho cumulativo do DAG (`Tsize`) para usar em um diretório pai.
@@ -101,7 +107,7 @@ Adicione esta dependência à seção `<dependencies>` do `pom.xml` da aplicaç�
 <dependency>
     <groupId>io.github.pedropietro</groupId>
     <artifactId>quarkus-ipfs</artifactId>
-    <version>0.18.0</version>
+    <version>1.0.0</version>
 </dependency>
 ```
 
@@ -252,7 +258,7 @@ Execute o script com o JAR empacotado ou com o executável nativo para Linux. El
 
 ```sh
 bash integration-tests/src/test/scripts/kubo-ipns.sh jvm integration-tests/target/quarkus-app
-bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.18.0-runner
+bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-1.0.0-runner
 ```
 
 ### Teste de UnixFS com Kubo
