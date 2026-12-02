@@ -16,6 +16,7 @@
 */
 package io.quarkiverse.ipfs.it;
 
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -34,10 +35,17 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import org.peergos.EmbeddedIpfs;
+
 import io.ipfs.cid.Cid;
 import io.quarkiverse.ipfs.runtime.BlockService;
+import io.quarkiverse.ipfs.runtime.DagService;
 import io.quarkiverse.ipfs.runtime.IpfsClient;
+import io.quarkiverse.ipfs.runtime.IpfsNodeInfo;
+import io.quarkiverse.ipfs.runtime.IpnsService;
+import io.quarkiverse.ipfs.runtime.KuboClient;
 import io.quarkiverse.ipfs.runtime.SwarmService;
+import io.quarkus.arc.Arc;
 
 @Path("/ipfs")
 @ApplicationScoped
@@ -63,6 +71,22 @@ public class IpfsResource {
     @Produces(MediaType.TEXT_PLAIN)
     public String peerId() {
         return ipfsClient.getNode().node.getPeerId().toBase58();
+    }
+
+    @GET
+    @Path("/contract")
+    public void checkCdiContract() {
+        var container = Arc.container();
+        for (var type : List.of(IpfsClient.class, BlockService.class, DagService.class, IpnsService.class,
+                SwarmService.class, IpfsNodeInfo.class, EmbeddedIpfs.class, KuboClient.class)) {
+            if (!container.instance(type).isAvailable()) {
+                throw new IllegalStateException("Missing CDI bean: " + type.getName());
+            }
+        }
+        if (ipfsClient.getNode() != container.instance(EmbeddedIpfs.class).get()
+                || !swarm.getLocalPeerId().equals(container.instance(IpfsNodeInfo.class).get().getPeerIdBase58())) {
+            throw new IllegalStateException("The CDI facades must expose the same embedded node and identity");
+        }
     }
 
     @POST

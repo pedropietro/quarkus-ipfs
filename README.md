@@ -17,6 +17,8 @@
 
 Quarkus IPFS embeds a Peergos Nabu node in a Quarkus application. Inject CDI services to store and retrieve blocks by CID, manage peers, and work with DAGs and IPNS. The extension is experimental.
 
+See the [public compatibility contract](docs/designs/public-contract.md) for the CDI API, configuration and Nabu boundary.
+
 ## 0.18.0
 
 - `DagService.addFileWithSize` and `makeHamtDirectoryWithSize` return a `DirectoryLink` with the CID and cumulative DAG size (`Tsize`) for use in a parent directory.

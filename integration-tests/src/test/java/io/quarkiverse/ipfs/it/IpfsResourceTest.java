@@ -19,6 +19,11 @@ import io.quarkus.test.junit.QuarkusTest;
 public class IpfsResourceTest {
 
     @Test
+    public void exposesThePublicCdiBeans() {
+        given().get("/ipfs/contract").then().statusCode(204);
+    }
+
+    @Test
     public void helloEndpoint() {
         given().when().get("/ipfs").then().statusCode(200).body(is("Hello ipfs"));
     }

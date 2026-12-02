@@ -17,6 +17,8 @@
 
 Quarkus IPFS incorpora um nó Peergos Nabu em uma aplicação Quarkus. Injete serviços via CDI para armazenar e recuperar blocos por CID, gerenciar conexões com outros nós e trabalhar com DAGs e IPNS. A extensão é experimental.
 
+Consulte o [contrato público de compatibilidade](docs/designs/public-contract.md) para as APIs CDI, a configuração e a fronteira com o Nabu.
+
 ## 0.18.0
 
 - `DagService.addFileWithSize` e `makeHamtDirectoryWithSize` devolvem um `DirectoryLink` com o CID e o tamanho cumulativo do DAG (`Tsize`) para usar em um diretório pai.
