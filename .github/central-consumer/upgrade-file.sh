@@ -44,8 +44,10 @@ fi
         -s "$work/settings.xml" -gs "$work/settings.xml" "-Dmaven.repo.local=$work/repository" \
         "-Dipfs.version=$baseline" -Dquarkus.version=4.0.0 "${package_args[@]}"
 )
-published="$work/repository/io/github/pedropietro/quarkus-ipfs/$baseline"
-grep -Fxq "quarkus-ipfs-$baseline.jar>central=" "$published/_remote.repositories"
+artifact_path="io/github/pedropietro/quarkus-ipfs/$baseline/quarkus-ipfs-$baseline.jar"
+curl --fail --silent --show-error --retry 2 --max-time 30 \
+    "https://repo.maven.apache.org/maven2/$artifact_path" -o "$work/published.jar"
+cmp "$work/published.jar" "$work/repository/$artifact_path"
 if [[ "$mode" == native ]]; then
     shopt -s nullglob
     runners=("$work"/source/target/*-runner)
