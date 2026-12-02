@@ -79,6 +79,7 @@ jobs:
         if: matrix.java != '21'
         timeout-minutes: 10
         run: |
+          mkdir -p "$RUNNER_TEMP/kubo-logs"
           bash .github/central-consumer/upgrade-file.sh jvm integration-tests/target/quarkus-app \
             2>&1 | tee "$RUNNER_TEMP/kubo-logs/file-upgrade.log"
 
@@ -174,6 +175,7 @@ jobs:
           QUARKUS_NATIVE_CONTAINER_BUILD: 'true'
           QUARKUS_NATIVE_BUILDER_IMAGE: ${{ steps.native-build.outputs.builder_image }}
         run: |
+          mkdir -p "$RUNNER_TEMP/kubo-logs"
           bash .github/central-consumer/upgrade-file.sh native integration-tests/target/*-runner \
             2>&1 | tee "$RUNNER_TEMP/kubo-logs/file-upgrade.log"
 
