@@ -17,6 +17,12 @@
 
 Quarkus IPFS embeds a Peergos Nabu node in a Quarkus application. Inject CDI services to store and retrieve blocks by CID, manage peers, and work with DAGs and IPNS. The extension is experimental.
 
+## 0.18.0
+
+- `DagService.addFileWithSize` and `makeHamtDirectoryWithSize` return a `DirectoryLink` with the CID and cumulative DAG size (`Tsize`) for use in a parent directory.
+- The integration suite checks that a failed subshard write leaves no root, that retrying reproduces the clean CID, and that the directory reopens from the same `FILE` volume with Bitswap disabled.
+- The standalone Maven consumer composes a nested HAMT with a repeated multiblock file CID and verifies it with Kubo `ipfs ls`, `ipfs resolve`, and `ipfs dag get`.
+
 ## 0.17.0
 
 - `DagService.makeHamtDirectory` writes UnixFS HAMT directories, including empty directories. Each entry supplies its target CID and cumulative DAG size (`Tsize`). The default fanout is 256.
@@ -88,7 +94,7 @@ Add this dependency under `<dependencies>` in your application's `pom.xml`.
 <dependency>
     <groupId>io.github.pedropietro</groupId>
     <artifactId>quarkus-ipfs</artifactId>
-    <version>0.17.0</version>
+    <version>0.18.0</version>
 </dependency>
 ```
 
@@ -241,7 +247,7 @@ It checks publication and resolution in both directions, including a V2-only rec
 
 ```sh
 bash integration-tests/src/test/scripts/kubo-ipns.sh jvm integration-tests/target/quarkus-app
-bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.17.0-runner
+bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-0.18.0-runner
 ```
 
 ### Verify UnixFS with Kubo

@@ -20,11 +20,11 @@ Update the Maven reactor version on `main` before tagging. For example, run `./m
 Once the version bump is on `main`, create and push the matching tag from a checkout of that commit. Pushing the tag does not publish to Maven Central.
 
 ```sh
-git tag -a v0.17.0 -m 'Release 0.17.0'
-git push origin v0.17.0
+git tag -a v0.18.0 -m 'Release 0.18.0'
+git push origin v0.18.0
 ```
 
-Open **Actions**, select **Publish to Maven Central**, and choose **Run workflow** from `main`. Set `release_tag` to the tag, for example `v0.17.0`, and leave `deployment_id` empty. The workflow checks out that tag. The tag must match `vMAJOR.MINOR.PATCH`, point at a commit reachable from `main`, and match the Maven version in that commit. It runs the JVM and native jobs from `Build` on that tag, signs the artifacts, and waits for Central Portal to publish them. After publication, the workflow builds an independent Quarkus application as a JAR and a Mandrel 25 Linux executable, each with its own empty Maven cache. Both run a block write and read by CID through the CDI bean. For v0.8.0 and later, the workflow also tests the published artifacts against an authenticated Kubo API behind an HTTPS proxy with the embedded node disabled. [Publication workflow](../.github/workflows/publish-central.yml)
+Open **Actions**, select **Publish to Maven Central**, and choose **Run workflow** from `main`. Set `release_tag` to the tag, for example `v0.18.0`, and leave `deployment_id` empty. The workflow checks out that tag. The tag must match `vMAJOR.MINOR.PATCH`, point at a commit reachable from `main`, and match the Maven version in that commit. It runs the JVM and native jobs from `Build` on that tag, signs the artifacts, and waits for Central Portal to publish them. After publication, the workflow builds an independent Quarkus application as a JAR and a Mandrel 25 Linux executable, each with its own empty Maven cache. Both run a block write and read by CID through the CDI bean. For v0.8.0 and later, the workflow also tests the published artifacts against an authenticated Kubo API behind an HTTPS proxy with the embedded node disabled. [Publication workflow](../.github/workflows/publish-central.yml)
 
 The Build workflow retries Maven verification once after 15 seconds if Maven reports HTTP 429, 502, 503, or 504 while transferring an artifact. Test failures and persistent transfer errors fail the build. This retry runs before signing and upload.
 
@@ -62,11 +62,11 @@ The `central-release` profile attaches Javadoc, signs the Maven artifacts, and c
 Upload the bundle in Central Portal. Review the validation results and confirm the publication there. Once the Portal reports the deployment as published, run the functional consumer check with the published extension version and its Quarkus BOM version. Run this command from the source checkout using Bash and Python 3 on Linux, or WSL on Windows.
 
 ~~~sh
-bash .github/central-consumer/verify.sh 0.17.0 4.0.0 jvm
+bash .github/central-consumer/verify.sh 0.18.0 4.0.0 jvm
 
 QUARKUS_NATIVE_CONTAINER_BUILD=true \
 QUARKUS_NATIVE_BUILDER_IMAGE=quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25 \
-  bash .github/central-consumer/verify.sh 0.17.0 4.0.0 native
+  bash .github/central-consumer/verify.sh 0.18.0 4.0.0 native
 ~~~
 
 Each invocation copies the consumer into its own temporary directory and starts with an empty local Maven repository. The JVM invocation launches the packaged JAR. The native invocation requires Docker for the container build shown above and launches the resulting Linux executable. Both verify the expected CID and compare the recovered binary bytes with the original payload. In native mode for the published 0.5.0 artifacts, the script activates a compatibility profile that adds Quarkus Netty for its runtime initialization rules. The 0.6.0 extension declares this dependency itself.
@@ -74,14 +74,14 @@ Each invocation copies the consumer into its own temporary directory and starts 
 For v0.8.0 and later, use the `kubo-https` scenario to verify authenticated UnixFS import and readback with the embedded node disabled. Use `kubo` to verify the v0.7.x releases over HTTP. The script starts Kubo and runs the packaged consumer on an isolated Docker network. Both invocations start with their own empty Maven repository.
 
 ~~~sh
-bash .github/central-consumer/verify.sh 0.17.0 4.0.0 jvm kubo-https
+bash .github/central-consumer/verify.sh 0.18.0 4.0.0 jvm kubo-https
 
 QUARKUS_NATIVE_CONTAINER_BUILD=true \
 QUARKUS_NATIVE_BUILDER_IMAGE=quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25 \
-  bash .github/central-consumer/verify.sh 0.17.0 4.0.0 native kubo-https
+  bash .github/central-consumer/verify.sh 0.18.0 4.0.0 native kubo-https
 ~~~
 
-The HTTPS scenario requires OpenSSL and runs a reverse proxy that exercises CA trust, hostname verification, trailers, redirects and authentication. It also imports and reads empty and 96 MiB files with a 64 MiB heap, verifying the size and SHA-256 of each file. For v0.9.0 and later, the HTTPS scenario also rotates the proxy CA in the running consumer and checks that active uploads and downloads finish. Starting with v0.10.0, the scenario uses periodic TLS reload and verifies readiness recovery over the same HTTPS connection path. It also compares directory names, order, and CIDs with authenticated `ipfs ls` for empty and nested directories and Unicode names. Starting with v0.11.0, the scenario also verifies the shared listing deadline and cancellation in each RPC. Starting with v0.14.0, it verifies early HTTP 413 and cancellation during a paused upload against an authenticated HTTPS test peer. The peer observes the connection close and accepts a new upload before the original source is released. Starting with v0.15.0, this scenario also runs 20 HTTP 413 rejections and 20 cancellations through Nginx HTTPS and checks completion of a concurrent transfer. The default consumer scenario compares Unicode names and CIDs against `ipfs ls` for HAMT directories with multiple shard levels. Starting with v0.16.0, it also compares lookup results with `ipfs resolve` for Unicode names, hash collisions and an absent entry. Starting with v0.17.0, the consumer writes HAMT directories with fanout 8 and 256 and verifies the written names and CIDs with Kubo `ipfs ls` and `ipfs resolve`.
+The HTTPS scenario requires OpenSSL and runs a reverse proxy that exercises CA trust, hostname verification, trailers, redirects and authentication. It also imports and reads empty and 96 MiB files with a 64 MiB heap, verifying the size and SHA-256 of each file. For v0.9.0 and later, the HTTPS scenario also rotates the proxy CA in the running consumer and checks that active uploads and downloads finish. Starting with v0.10.0, the scenario uses periodic TLS reload and verifies readiness recovery over the same HTTPS connection path. It also compares directory names, order, and CIDs with authenticated `ipfs ls` for empty and nested directories and Unicode names. Starting with v0.11.0, the scenario also verifies the shared listing deadline and cancellation in each RPC. Starting with v0.14.0, it verifies early HTTP 413 and cancellation during a paused upload against an authenticated HTTPS test peer. The peer observes the connection close and accepts a new upload before the original source is released. Starting with v0.15.0, this scenario also runs 20 HTTP 413 rejections and 20 cancellations through Nginx HTTPS and checks completion of a concurrent transfer. The default consumer scenario compares Unicode names and CIDs against `ipfs ls` for HAMT directories with multiple shard levels. Starting with v0.16.0, it also compares lookup results with `ipfs resolve` for Unicode names, hash collisions and an absent entry. Starting with v0.17.0, the consumer writes HAMT directories with fanout 8 and 256 and verifies names and CIDs with Kubo `ipfs ls` and `ipfs resolve`. Starting with v0.18.0, it uses the returned CID and `Tsize` to compose a nested HAMT with a repeated multiblock file CID and checks the cumulative size of every link with `ipfs dag get`.
 
 [Manual bundle upload](https://central.sonatype.org/publish/publish-portal-upload/)
 
