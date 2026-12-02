@@ -1,0 +1,282 @@
+{
+  "api": {
+    "io.quarkiverse.ipfs.runtime.BlockService": {
+      "declaration": "public class io.quarkiverse.ipfs.runtime.BlockService",
+      "members": [
+        "public io.quarkiverse.ipfs.runtime.BlockService();",
+        "public java.util.concurrent.CompletableFuture<byte[]> get(java.lang.String);",
+        "public java.util.concurrent.CompletableFuture<io.ipfs.cid.Cid> put(byte[], io.ipfs.cid.Cid$Codec);",
+        "public java.util.concurrent.CompletableFuture<java.lang.Boolean> has(java.lang.String);",
+        "public java.util.concurrent.CompletableFuture<java.lang.Boolean> remove(java.lang.String);",
+        "public java.util.concurrent.CompletableFuture<java.util.List<io.ipfs.cid.Cid>> listAll();",
+        "public java.util.concurrent.CompletableFuture<java.util.Optional<byte[]>> getLocal(java.lang.String);"
+      ]
+    },
+    "io.quarkiverse.ipfs.runtime.BlockService$BlockFetchException": {
+      "declaration": "public final class io.quarkiverse.ipfs.runtime.BlockService$BlockFetchException extends java.lang.RuntimeException",
+      "members": []
+    },
+    "io.quarkiverse.ipfs.runtime.DagService": {
+      "declaration": "public class io.quarkiverse.ipfs.runtime.DagService",
+      "members": [
+        "public io.quarkiverse.ipfs.runtime.DagService();",
+        "public java.util.concurrent.CompletableFuture<byte[]> getFile(java.lang.String);",
+        "public java.util.concurrent.CompletableFuture<io.quarkiverse.ipfs.runtime.DagService$DirectoryLink> addFileWithSize(java.io.InputStream);",
+        "public java.util.concurrent.CompletableFuture<io.quarkiverse.ipfs.runtime.DagService$DirectoryLink> makeHamtDirectoryWithSize(java.util.Map<java.lang.String, io.quarkiverse.ipfs.runtime.DagService$DirectoryLink>);",
+        "public java.util.concurrent.CompletableFuture<io.quarkiverse.ipfs.runtime.DagService$DirectoryLink> makeHamtDirectoryWithSize(java.util.Map<java.lang.String, io.quarkiverse.ipfs.runtime.DagService$DirectoryLink>, int);",
+        "public java.util.concurrent.CompletableFuture<java.lang.Long> writeFile(java.lang.String, java.io.OutputStream);",
+        "public java.util.concurrent.CompletableFuture<java.lang.String> addFile(java.io.InputStream);",
+        "public java.util.concurrent.CompletableFuture<java.lang.String> addFile(java.lang.String, java.io.InputStream);",
+        "public java.util.concurrent.CompletableFuture<java.lang.String> makeDirectory(java.util.Map<java.lang.String, java.lang.String>);",
+        "public java.util.concurrent.CompletableFuture<java.lang.String> makeHamtDirectory(java.util.Map<java.lang.String, io.quarkiverse.ipfs.runtime.DagService$DirectoryLink>);",
+        "public java.util.concurrent.CompletableFuture<java.lang.String> makeHamtDirectory(java.util.Map<java.lang.String, io.quarkiverse.ipfs.runtime.DagService$DirectoryLink>, int);",
+        "public java.util.concurrent.CompletableFuture<java.util.List<io.quarkiverse.ipfs.runtime.DagService$DirectoryEntry>> listDirectoryEntries(java.lang.String);",
+        "public java.util.concurrent.CompletableFuture<java.util.List<java.lang.String>> listDirectory(java.lang.String);",
+        "public java.util.concurrent.CompletableFuture<java.util.Optional<io.quarkiverse.ipfs.runtime.DagService$DirectoryEntry>> findDirectoryEntry(java.lang.String, java.lang.String);"
+      ]
+    },
+    "io.quarkiverse.ipfs.runtime.DagService$DirectoryEntry": {
+      "declaration": "public final class io.quarkiverse.ipfs.runtime.DagService$DirectoryEntry extends java.lang.Record",
+      "members": [
+        "public final boolean equals(java.lang.Object);",
+        "public final int hashCode();",
+        "public final java.lang.String toString();",
+        "public io.quarkiverse.ipfs.runtime.DagService$DirectoryEntry(java.lang.String, java.lang.String);",
+        "public java.lang.String cid();",
+        "public java.lang.String name();"
+      ]
+    },
+    "io.quarkiverse.ipfs.runtime.DagService$DirectoryLink": {
+      "declaration": "public final class io.quarkiverse.ipfs.runtime.DagService$DirectoryLink extends java.lang.Record",
+      "members": [
+        "public final boolean equals(java.lang.Object);",
+        "public final int hashCode();",
+        "public final java.lang.String toString();",
+        "public io.quarkiverse.ipfs.runtime.DagService$DirectoryLink(java.lang.String, long);",
+        "public java.lang.String cid();",
+        "public long tsize();"
+      ]
+    },
+    "io.quarkiverse.ipfs.runtime.IpfsClient": {
+      "declaration": "public class io.quarkiverse.ipfs.runtime.IpfsClient",
+      "members": [
+        "public io.quarkiverse.ipfs.runtime.IpfsClient();",
+        "public org.peergos.EmbeddedIpfs getNode();"
+      ]
+    },
+    "io.quarkiverse.ipfs.runtime.IpfsNodeInfo": {
+      "declaration": "public class io.quarkiverse.ipfs.runtime.IpfsNodeInfo",
+      "members": [
+        "public io.libp2p.core.PeerId getPeerId();",
+        "public io.libp2p.core.crypto.PrivKey getPrivateKey();",
+        "public io.quarkiverse.ipfs.runtime.IpfsNodeInfo(io.libp2p.core.crypto.PrivKey, io.libp2p.core.PeerId);",
+        "public java.lang.String getPeerIdBase58();"
+      ]
+    },
+    "io.quarkiverse.ipfs.runtime.IpnsService": {
+      "declaration": "public class io.quarkiverse.ipfs.runtime.IpnsService",
+      "members": [
+        "public io.quarkiverse.ipfs.runtime.IpnsService();",
+        "public java.lang.String getLocalIpnsName();",
+        "public java.util.concurrent.CompletableFuture<java.lang.Integer> publish(java.lang.String, long, int);",
+        "public java.util.concurrent.CompletableFuture<java.lang.String> resolve(java.lang.String, int);"
+      ]
+    },
+    "io.quarkiverse.ipfs.runtime.KuboClient": {
+      "declaration": "public class io.quarkiverse.ipfs.runtime.KuboClient",
+      "members": [
+        "public java.util.concurrent.CompletableFuture<byte[]> getBlock(java.lang.String);",
+        "public java.util.concurrent.CompletableFuture<java.lang.Long> writeFile(java.lang.String, java.io.OutputStream);",
+        "public java.util.concurrent.CompletableFuture<java.lang.String> addFile(java.io.InputStream, boolean);",
+        "public java.util.concurrent.CompletableFuture<java.util.List<io.quarkiverse.ipfs.runtime.KuboClient$DirectoryEntry>> listDirectory(java.lang.String);"
+      ]
+    },
+    "io.quarkiverse.ipfs.runtime.KuboClient$DirectoryEntry": {
+      "declaration": "public final class io.quarkiverse.ipfs.runtime.KuboClient$DirectoryEntry extends java.lang.Record",
+      "members": [
+        "public final boolean equals(java.lang.Object);",
+        "public final int hashCode();",
+        "public final java.lang.String toString();",
+        "public io.quarkiverse.ipfs.runtime.KuboClient$DirectoryEntry(java.lang.String, java.lang.String);",
+        "public java.lang.String cid();",
+        "public java.lang.String name();"
+      ]
+    },
+    "io.quarkiverse.ipfs.runtime.KuboClient$KuboRequestException": {
+      "declaration": "public final class io.quarkiverse.ipfs.runtime.KuboClient$KuboRequestException extends java.lang.RuntimeException",
+      "members": [
+        "public int statusCode();"
+      ]
+    },
+    "io.quarkiverse.ipfs.runtime.SwarmService": {
+      "declaration": "public class io.quarkiverse.ipfs.runtime.SwarmService",
+      "members": [
+        "public io.quarkiverse.ipfs.runtime.SwarmService();",
+        "public java.lang.String getLocalPeerId();",
+        "public java.util.List<java.lang.String> getSwarmAddresses();",
+        "public java.util.List<java.lang.String> listPeers();",
+        "public java.util.concurrent.CompletableFuture<java.lang.Void> connect(java.lang.String);",
+        "public java.util.concurrent.CompletableFuture<java.lang.Void> disconnect(java.lang.String);"
+      ]
+    }
+  },
+  "config": {
+    "quarkus.ipfs.async-bootstrap": {
+      "default": "true",
+      "environment": "QUARKUS_IPFS_ASYNC_BOOTSTRAP",
+      "optional": false,
+      "phase": "RUN_TIME",
+      "type": "boolean"
+    },
+    "quarkus.ipfs.bootstrap-addresses": {
+      "default": null,
+      "element_type": "string",
+      "environment": "QUARKUS_IPFS_BOOTSTRAP_ADDRESSES",
+      "list": true,
+      "optional": true,
+      "phase": "RUN_TIME",
+      "type": "java.util.List"
+    },
+    "quarkus.ipfs.devservices.enabled": {
+      "default": "true",
+      "environment": "QUARKUS_IPFS_DEVSERVICES_ENABLED",
+      "optional": false,
+      "phase": "BUILD_AND_RUN_TIME_FIXED",
+      "type": "boolean"
+    },
+    "quarkus.ipfs.devservices.port": {
+      "default": "0",
+      "environment": "QUARKUS_IPFS_DEVSERVICES_PORT",
+      "optional": false,
+      "phase": "BUILD_AND_RUN_TIME_FIXED",
+      "type": "int"
+    },
+    "quarkus.ipfs.devservices.shared": {
+      "default": "true",
+      "environment": "QUARKUS_IPFS_DEVSERVICES_SHARED",
+      "optional": false,
+      "phase": "BUILD_AND_RUN_TIME_FIXED",
+      "type": "boolean"
+    },
+    "quarkus.ipfs.directory-listing-timeout": {
+      "default": "PT30S",
+      "environment": "QUARKUS_IPFS_DIRECTORY_LISTING_TIMEOUT",
+      "optional": false,
+      "phase": "RUN_TIME",
+      "type": "java.time.Duration"
+    },
+    "quarkus.ipfs.enabled": {
+      "default": "true",
+      "environment": "QUARKUS_IPFS_ENABLED",
+      "optional": false,
+      "phase": "BUILD_AND_RUN_TIME_FIXED",
+      "type": "boolean"
+    },
+    "quarkus.ipfs.health-enabled": {
+      "default": "true",
+      "environment": "QUARKUS_IPFS_HEALTH_ENABLED",
+      "optional": false,
+      "phase": "BUILD_AND_RUN_TIME_FIXED",
+      "type": "boolean"
+    },
+    "quarkus.ipfs.identity-private-key": {
+      "default": null,
+      "environment": "QUARKUS_IPFS_IDENTITY_PRIVATE_KEY",
+      "optional": true,
+      "phase": "RUN_TIME",
+      "type": "java.lang.String"
+    },
+    "quarkus.ipfs.kubo.api-url": {
+      "default": "http://127.0.0.1:5001",
+      "environment": "QUARKUS_IPFS_KUBO_API_URL",
+      "optional": false,
+      "phase": "RUN_TIME",
+      "type": "java.net.URI"
+    },
+    "quarkus.ipfs.kubo.bearer-token": {
+      "default": null,
+      "environment": "QUARKUS_IPFS_KUBO_BEARER_TOKEN",
+      "optional": true,
+      "phase": "RUN_TIME",
+      "type": "java.lang.String"
+    },
+    "quarkus.ipfs.kubo.enabled": {
+      "default": "false",
+      "environment": "QUARKUS_IPFS_KUBO_ENABLED",
+      "optional": false,
+      "phase": "BUILD_AND_RUN_TIME_FIXED",
+      "type": "boolean"
+    },
+    "quarkus.ipfs.kubo.health-enabled": {
+      "default": "false",
+      "environment": "QUARKUS_IPFS_KUBO_HEALTH_ENABLED",
+      "optional": false,
+      "phase": "BUILD_AND_RUN_TIME_FIXED",
+      "type": "boolean"
+    },
+    "quarkus.ipfs.kubo.timeout": {
+      "default": "PT30S",
+      "environment": "QUARKUS_IPFS_KUBO_TIMEOUT",
+      "optional": false,
+      "phase": "RUN_TIME",
+      "type": "java.time.Duration"
+    },
+    "quarkus.ipfs.kubo.tls-configuration-name": {
+      "default": null,
+      "environment": "QUARKUS_IPFS_KUBO_TLS_CONFIGURATION_NAME",
+      "optional": true,
+      "phase": "RUN_TIME",
+      "type": "java.lang.String"
+    },
+    "quarkus.ipfs.metrics-enabled": {
+      "default": "true",
+      "environment": "QUARKUS_IPFS_METRICS_ENABLED",
+      "optional": false,
+      "phase": "BUILD_AND_RUN_TIME_FIXED",
+      "type": "boolean"
+    },
+    "quarkus.ipfs.provide-blocks": {
+      "default": "false",
+      "environment": "QUARKUS_IPFS_PROVIDE_BLOCKS",
+      "optional": false,
+      "phase": "RUN_TIME",
+      "type": "boolean"
+    },
+    "quarkus.ipfs.run-bitswap": {
+      "default": "true",
+      "environment": "QUARKUS_IPFS_RUN_BITSWAP",
+      "optional": false,
+      "phase": "RUN_TIME",
+      "type": "boolean"
+    },
+    "quarkus.ipfs.storage-path": {
+      "default": null,
+      "environment": "QUARKUS_IPFS_STORAGE_PATH",
+      "optional": true,
+      "phase": "RUN_TIME",
+      "type": "java.lang.String"
+    },
+    "quarkus.ipfs.storage-type": {
+      "default": "ram",
+      "enum_values": [
+        "file",
+        "ram"
+      ],
+      "environment": "QUARKUS_IPFS_STORAGE_TYPE",
+      "optional": false,
+      "phase": "BUILD_AND_RUN_TIME_FIXED",
+      "type": "io.quarkiverse.ipfs.runtime.config.IpfsBuildTimeConfig.StorageType"
+    },
+    "quarkus.ipfs.swarm-addresses": {
+      "default": null,
+      "element_type": "string",
+      "environment": "QUARKUS_IPFS_SWARM_ADDRESSES",
+      "list": true,
+      "optional": true,
+      "phase": "RUN_TIME",
+      "type": "java.util.List"
+    }
+  },
+  "sha256": "f0a90713a4882563acf9ce40ab8c1b51613826d2e469466b5dd1c56775f103ac",
+  "version": "0.18.0"
+}
