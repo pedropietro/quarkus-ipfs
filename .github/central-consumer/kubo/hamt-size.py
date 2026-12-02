@@ -1,7 +1,7 @@
 """Check the cumulative size reported by the consumer against the DAG in Kubo."""
 
-import functools
 import json
+from functools import lru_cache
 from pathlib import Path
 import subprocess
 import sys
@@ -11,14 +11,14 @@ def verify(container, blocks, sample):
     def block_size(cid):
         return (blocks / cid).stat().st_size
 
-    @functools.cache
+    @lru_cache(maxsize=None)
     def dag_links(cid):
         data = subprocess.check_output(
             ["docker", "exec", container, "ipfs", "--timeout=70s", "dag", "get", "--output-codec=dag-json", cid]
         )
         return json.loads(data)["Links"]
 
-    @functools.cache
+    @lru_cache(maxsize=None)
     def cumulative_size(cid):
         size = block_size(cid)
         if cid.startswith("bafkrei"):
