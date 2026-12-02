@@ -10,6 +10,6 @@ metadata:
   guide: https://github.com/pedropietro/quarkus-ipfs#readme
   categories:
     - "data"
-  status: "experimental"
+  status: "stable"
   config:
     - quarkus.ipfs
