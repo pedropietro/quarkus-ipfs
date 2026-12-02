@@ -89,6 +89,8 @@ flowchart LR
 - [Testes de integração](./integration-tests/README.md) descreve os recursos HTTP, a configuração da aplicação de teste e os cenários de validação.
 - Os relatórios EGM de [23/11](./2026-11-23_DRIFT_REPORT.md), [29/11](./2026-11-29_DRIFT_REPORT.md) e [30/11](./2026-11-30_DRIFT_REPORT.md) registram a revisão histórica da base `821d188`.
 
+Vai atualizar da v0.18.0? O [guia de migração para a 1.0.0](docs/modules/ROOT/pages/migration-1.0.0.adoc) detalha o contrato público e como reutilizar e validar o volume FILE com a mesma chave e o mesmo Peer ID.
+
 ## Início rápido
 
 Use Java 21 ou superior e uma aplicação Maven com o BOM do Quarkus 4.0.0. Escolha uma versão publicada. [Quarkus IPFS no Maven Central](https://central.sonatype.com/artifact/io.github.pedropietro/quarkus-ipfs)

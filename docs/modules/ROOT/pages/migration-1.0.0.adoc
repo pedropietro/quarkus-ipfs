@@ -1,0 +1,59 @@
+= Migrate from Quarkus IPFS 0.18.0 to 1.0.0
+
+Use this guide to upgrade an application that embeds Nabu with FILE storage.
+Rebuild the application for each deployment mode you use, then validate it on a copy of the existing volume before switching production.
+The same Quarkus IPFS dependency also provides the optional external Kubo client.
+
+== Public contract
+
+[cols="1,3",options="header"]
+|===
+|Area |Compatibility boundary
+
+|CDI
+|The embedded-node beans `IpfsClient`, `BlockService`, `DagService`, `IpnsService`, `SwarmService`, `IpfsNodeInfo` and `EmbeddedIpfs` are available with the default qualifier when `quarkus.ipfs.enabled=true`. Set `quarkus.ipfs.kubo.enabled=true` to inject `KuboClient`, including when the embedded node is disabled. The contract covers public signatures, generic return types, public records and the public exceptions `BlockFetchException` and `KuboRequestException`.
+
+|Configuration
+|The published `quarkus.ipfs.*` properties retain their names, environment variable equivalents, types, defaults, optionality and configuration phase. Set build-time properties such as `quarkus.ipfs.storage-type` when packaging the application. Supply the storage path and identity key at runtime. xref:config-reference.adoc[Configuration reference]
+
+|Nabu and IPFS types
+|Injecting `EmbeddedIpfs` and obtaining the same node through `IpfsClient.getNode()` are part of the contract. So are the extension signatures that expose `Cid`, `Cid.Codec`, `PeerId` or `PrivKey`. Methods on the upstream objects and internal storage, build, metrics and health classes follow their respective implementation or upstream lifecycle. Use the extension services for operations they already provide.
+|===
+
+The compatibility check uses the published 0.18.0 artifact and configuration model as its baseline.
+For new code, use `DagService.addFile(InputStream)` in place of the deprecated overload that also accepts a name, and link the file CID from a directory to assign a name.
+https://github.com/pedropietro/quarkus-ipfs/blob/main/docs/designs/public-contract.md[Full public contract]
+
+== Prepare the upgrade
+
+. Keep Java 21 or newer and the Quarkus BOM supported by the target release. The 0.18.0 baseline uses Quarkus 4.0.0.
+. While the 0.18.0 node is running, record its Peer ID from `SwarmService.getLocalPeerId()`, representative file and directory CIDs, file SHA-256 digests, and the name-to-CID entries of a flat directory and a HAMT directory. Include a multiblock file and a nested HAMT directory if your application uses them.
+. Stop the 0.18.0 instance and take a consistent snapshot of the entire FILE volume, including its `blocks` subdirectory. Retain the 0.18.0 application artifact and configuration. Keep the existing private key in its secret store and record which secret version contains it. FILE stores blocks. The private key is supplied separately. If 0.18.0 generated a key at startup, preserving that Peer ID requires recovering the original key before stopping that instance.
+. Once 1.0.0 is available, set the version of `io.github.pedropietro:quarkus-ipfs` to `1.0.0` in the consumer POM or in its dependency management. Rebuild the JVM or native artifact with FILE storage selected. https://central.sonatype.com/artifact/io.github.pedropietro/quarkus-ipfs[Published versions]
+
+[source,properties]
+----
+quarkus.ipfs.enabled=true
+quarkus.ipfs.storage-type=FILE
+----
+
+At runtime, set `quarkus.ipfs.storage-path` or `QUARKUS_IPFS_STORAGE_PATH` to the directory where the existing FILE volume is mounted. Point it at the volume root that contains `blocks`.
+Give the application user read and write access.
+Supply the same Base64-encoded libp2p Protobuf private key through your secret-backed configuration as `quarkus.ipfs.identity-private-key` or `QUARKUS_IPFS_IDENTITY_PRIVATE_KEY`.
+
+== Verify before switching production
+
+. In staging, start the new artifact against a writable clone of the snapshot with the original key. Keep the node isolated from peers and temporarily set `quarkus.ipfs.run-bitswap=false` so that a missing local block cannot be fetched from a peer.
+. Compare `SwarmService.getLocalPeerId()` with the recorded Peer ID.
+. Read each existing file CID through `DagService.getFile(cid)` or stream it with `DagService.writeFile(cid, output)`. Compare the SHA-256 of the returned bytes with the baseline. For direct block checks, use `BlockService.getLocal(cid)` and compare the bytes at that CID.
+. Compare `DagService.listDirectoryEntries(cid)` against the recorded names and child CIDs for each flat and HAMT directory, including its nested directories. Also verify `listDirectory(cid)` if the application uses the name-only API. Use the original CIDs for these checks so re-importing data cannot hide a read failure.
+. Repeat those checks in JVM and native mode if you deploy both. After validation, stop the old production instance before mounting its volume in the new instance. Restore your normal Bitswap and network settings, and verify the production Peer ID and representative CIDs before reopening traffic.
+
+CI verifies FILE compatibility with the published 0.18.0 dependency and a fresh Maven repository. In each mode, it shuts down the writer and reopens the same FILE volume with the same temporary key, then verifies the Peer ID, the complete local CID inventory, block and file digests, and directory listings and name lookups. The test runs on Java 25 and Mandrel 25.
+https://github.com/pedropietro/quarkus-ipfs/pull/87[Automated upgrade test]
+
+== Roll back
+
+Stop the new instance before restarting the retained 0.18.0 artifact.
+Restore the pre-upgrade FILE snapshot if you need to return to the tested baseline, and provide the original key and runtime configuration.
+Restoring the snapshot returns the blockstore to its pre-upgrade contents. Preserve any data written after the snapshot separately before restoring it.

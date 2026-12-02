@@ -86,6 +86,8 @@ flowchart LR
 
 The Brazilian Portuguese EGM index links to the runtime, deployment, and integration-test contracts. [EGM documentation](README.pt-BR.md#contratos-egm)
 
+Upgrading from 0.18.0? The [1.0.0 migration guide](docs/modules/ROOT/pages/migration-1.0.0.adoc) covers the public contract and how to reuse and verify your FILE volume and peer identity.
+
 ## Quick start
 
 Use Java 21 or newer and a Maven application with the Quarkus 4.0.0 BOM. Choose an available release from Maven Central. [Quarkus IPFS on Maven Central](https://central.sonatype.com/artifact/io.github.pedropietro/quarkus-ipfs)
