@@ -75,6 +75,14 @@ jobs:
         if: matrix.java == '21'
         run: python3 -B -m unittest discover -s .github/scripts -v
 
+      - name: Verify FILE upgrade from published v0.18.0 (JVM)
+        if: matrix.java != '21'
+        timeout-minutes: 10
+        run: |
+          mkdir -p "$RUNNER_TEMP/kubo-logs"
+          bash .github/central-consumer/upgrade-file.sh jvm integration-tests/target/quarkus-app \
+            2>&1 | tee "$RUNNER_TEMP/kubo-logs/file-upgrade.log"
+
       - name: Verify Kubo interoperability, UnixFS streaming and FILE persistence (JVM)
         if: matrix.java != '21'
         timeout-minutes: 8
@@ -159,6 +167,17 @@ jobs:
 
       - name: Verify public API and configuration compatibility (native)
         run: python3 -B .github/scripts/public_contract.py
+
+      - name: Verify FILE upgrade from published v0.18.0 (native)
+        timeout-minutes: 12
+        env:
+          APP_IMAGE: ${{ steps.native-build.outputs.builder_image }}
+          QUARKUS_NATIVE_CONTAINER_BUILD: 'true'
+          QUARKUS_NATIVE_BUILDER_IMAGE: ${{ steps.native-build.outputs.builder_image }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/kubo-logs"
+          bash .github/central-consumer/upgrade-file.sh native integration-tests/target/*-runner \
+            2>&1 | tee "$RUNNER_TEMP/kubo-logs/file-upgrade.log"
 
       - name: Verify Kubo interoperability, UnixFS streaming and FILE persistence (native)
         timeout-minutes: 8
