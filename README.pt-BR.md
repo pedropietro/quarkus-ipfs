@@ -15,13 +15,18 @@
 
 [Logo do Nabu](https://github.com/Peergos/nabu/blob/d2454c9af6e05e15d703ef394687857aab2432a9/README.md) · [Logo do Quarkus](https://github.com/quarkusio/quarkus#readme) · [Logo do IPFS](https://github.com/ipfs-inactive/logo/blob/26a8332e2b1dc7e711561bc03f2e39e0c99e76f6/index.md) ([CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/))
 
-Quarkus IPFS incorpora um nó Peergos Nabu em uma aplicação Quarkus. Injete serviços via CDI para armazenar e recuperar blocos por CID, gerenciar conexões com outros nós e trabalhar com DAGs e IPNS. A extensão é experimental.
+Quarkus IPFS incorpora um nó Peergos Nabu em uma aplicação Quarkus. Injete serviços via CDI para armazenar e recuperar blocos por CID, gerenciar conexões com outros nós e trabalhar com DAGs e IPNS.
 
 Consulte o [contrato público de compatibilidade](docs/designs/public-contract.md) para as APIs CDI, a configuração e a fronteira com o Nabu.
 
 ## Início rápido
 
 [Início rápido do Quarkus IPFS](docs/quickstart.pt-BR.md)
+
+## 1.0.1
+
+- Envia respostas Bitswap em um stream dedicado para que o Kubo consiga recuperar blocos UnixFS do nó Nabu embutido.
+- Publica o descritor da extensão Quarkus com `status: stable`.
 
 ## 1.0.0
 
@@ -176,7 +181,7 @@ Execute o script com o JAR empacotado ou com o executável nativo para Linux. El
 
 ```sh
 bash integration-tests/src/test/scripts/kubo-ipns.sh jvm integration-tests/target/quarkus-app
-bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-1.0.0-runner
+bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-1.0.1-runner
 ```
 
 ### Teste de UnixFS com Kubo

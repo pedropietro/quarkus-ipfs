@@ -9,7 +9,7 @@
     </parent>
     <groupId>io.github.pedropietro</groupId>
     <artifactId>quarkus-ipfs-parent</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <packaging>pom</packaging>
     <name>Quarkus Ipfs - Parent</name>
     <description>Experimental Quarkus extension with an embedded IPFS node powered by Peergos Nabu.</description>
