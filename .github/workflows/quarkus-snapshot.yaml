@@ -67,3 +67,26 @@ jobs:
         env:
           QUARKUS_VERSION: ${{ steps.snapshot.outputs.version }}
         run: python3 -B .github/scripts/maven_verify.py -nsu "-Dquarkus.version=$QUARKUS_VERSION"
+
+      - name: Report Ecosystem CI result
+        if: >-
+          ${{ !cancelled() && github.event_name == 'watch' && github.ref == 'refs/heads/main' &&
+              (github.actor == 'quarkusbot' || github.actor == 'quarkiversebot') }}
+        env:
+          GH_TOKEN: ${{ secrets.ECOSYSTEM_CI_TOKEN }}
+          RESULT: ${{ job.status }}
+          QUARKUS_VERSION: ${{ steps.snapshot.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Set the ECOSYSTEM_CI_TOKEN repository secret to report results."
+            exit 1
+          fi
+
+          printf '%s\n' \
+            "Quarkus IPFS Ecosystem CI result: **$RESULT**" \
+            "" \
+            "- Quarkus snapshot: \`${QUARKUS_VERSION:-unavailable}\`" \
+            "- Quarkus IPFS commit: \`$GITHUB_SHA\`" \
+            "- [GitHub Actions run (attempt $GITHUB_RUN_ATTEMPT)]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT)" \
+            | gh issue comment 59041 --repo quarkusio/quarkus --body-file -
