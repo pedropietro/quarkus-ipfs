@@ -19,6 +19,10 @@ Quarkus IPFS incorpora um nó Peergos Nabu em uma aplicação Quarkus. Injete se
 
 Consulte o [contrato público de compatibilidade](docs/designs/public-contract.md) para as APIs CDI, a configuração e a fronteira com o Nabu.
 
+## Início rápido
+
+[Início rápido do Quarkus IPFS](docs/quickstart.pt-BR.md)
+
 ## 1.0.0
 
 - O contrato público de compatibilidade cobre as APIs CDI, as chaves de configuração e os tipos do Nabu e do IPFS expostos pela extensão.
@@ -96,92 +100,6 @@ flowchart LR
 - Os relatórios EGM de [23/11](./2026-11-23_DRIFT_REPORT.md), [29/11](./2026-11-29_DRIFT_REPORT.md) e [30/11](./2026-11-30_DRIFT_REPORT.md) registram a revisão histórica da base `821d188`.
 
 Vai atualizar da v0.18.0? O [guia de migração para a 1.0.0](docs/modules/ROOT/pages/migration-1.0.0.adoc) detalha o contrato público e como reutilizar e validar o volume FILE com a mesma chave e o mesmo Peer ID.
-
-## Início rápido
-
-Use Java 21 ou superior e uma aplicação Maven com o BOM do Quarkus 4.0.0. Escolha uma versão publicada. [Quarkus IPFS no Maven Central](https://central.sonatype.com/artifact/io.github.pedropietro/quarkus-ipfs)
-
-Adicione esta dependência à seção `<dependencies>` do `pom.xml` da aplicação.
-
-```xml
-<dependency>
-    <groupId>io.github.pedropietro</groupId>
-    <artifactId>quarkus-ipfs</artifactId>
-    <version>1.0.0</version>
-</dependency>
-```
-
-O exemplo usa `io.quarkus:quarkus-rest`. Adicione essa dependência se a aplicação ainda não usa Quarkus REST. O POM da extensão declara o JitPack para as dependências do libp2p. Se a política do seu projeto ignorar os repositórios declarados por dependências, adicione este repositório à seção `<repositories>` do POM da aplicação. Crie a seção se necessário.
-
-```xml
-<repository>
-    <id>jitpack.io</id>
-    <url>https://jitpack.io</url>
-</repository>
-```
-
-Crie `src/main/java/org/acme/BlocksResource.java`.
-
-```java
-package org.acme;
-
-import java.util.concurrent.CompletionStage;
-
-import jakarta.inject.Inject;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.MediaType;
-
-import io.ipfs.cid.Cid;
-import io.quarkiverse.ipfs.runtime.BlockService;
-
-@Path("/blocks")
-public class BlocksResource {
-
-    @Inject
-    BlockService blocks;
-
-    @POST
-    @Consumes(MediaType.APPLICATION_OCTET_STREAM)
-    @Produces(MediaType.TEXT_PLAIN)
-    public CompletionStage<String> put(byte[] bytes) {
-        return blocks.put(bytes, Cid.Codec.Raw).thenApply(Cid::toString);
-    }
-
-    @GET
-    @Path("/{cid}")
-    @Produces(MediaType.APPLICATION_OCTET_STREAM)
-    public CompletionStage<byte[]> get(@PathParam("cid") String cid) {
-        return blocks.get(cid);
-    }
-}
-```
-
-No diretório da aplicação, execute `mvn quarkus:dev`. Envie um bloco e recupere-o pelo CID.
-
-```sh
-cid=$(curl -fsS -H 'Content-Type: application/octet-stream' \
-  --data-binary 'hello ipfs' http://localhost:8080/blocks)
-curl -fsS "http://localhost:8080/blocks/$cid"
-```
-
-A resposta é `hello ipfs`. O armazenamento padrão `RAM` dura enquanto a aplicação estiver em execução. As chamadas de bloco, DAG, IPNS e Kubo usam um executor gerenciado que não transporta a transação JTA do chamador, então aguardá-las dentro de `@Transactional` não move essa transação para uma thread de trabalho. O trabalho IPFS em si não faz parte da transação. Para persistir blocos, configure `quarkus.ipfs.storage-type=FILE` e indique em `quarkus.ipfs.storage-path` um diretório dedicado em que a aplicação tenha permissão de escrita. [Configuração de armazenamento, Dev Services e rede](docs/modules/ROOT/pages/index.adoc)
-
-## Instalação a partir do código-fonte
-
-Use o Maven Wrapper para instalar uma compilação local.
-
-```sh
-git clone https://github.com/pedropietro/quarkus-ipfs.git
-cd quarkus-ipfs
-./mvnw -B -pl deployment -am install -DskipTests
-```
-
-No Windows, substitua `./mvnw` por `.\mvnw.cmd`. O build baixa e verifica o arquivo de fontes da revisão fixada do Nabu.
 
 ## Validação da extensão
 

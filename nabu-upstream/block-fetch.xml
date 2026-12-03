@@ -5,7 +5,8 @@
             <os family="windows"/>
         </condition>
         <fixcrlf srcdir="${nabu.sourceDirectory}/src/main/java/org/peergos"
-                 includes="BitswapBlockService.java,protocol/bitswap/BitswapEngine.java" eol="${patch.eol}" fixlast="false"/>
+                 includes="BitswapBlockService.java,protocol/bitswap/BitswapEngine.java,protocol/bitswap/BitswapProtocol.java"
+                 eol="${patch.eol}" fixlast="false"/>
         <replace file="${nabu.sourceDirectory}/src/main/java/org/peergos/BitswapBlockService.java" encoding="UTF-8" failOnNoReplacements="true">
             <replacetoken><![CDATA[    @Override
     public List<HashedBlock> get(]]></replacetoken>
@@ -89,6 +90,114 @@
                             else
                                 waiter.result.complete(new HashedBlock(c, data));
                         });]]></replacevalue>
+        </replace>
+        <replace file="${nabu.sourceDirectory}/src/main/java/org/peergos/protocol/bitswap/BitswapEngine.java" encoding="UTF-8" failOnNoReplacements="true">
+            <replacetoken><![CDATA[    public void receiveMessage(MessageOuterClass.Message msg, Stream source, Counter sentBytes) {]]></replacetoken>
+            <replacevalue><![CDATA[    void receiveMessage(MessageOuterClass.Message msg, Stream source, Consumer<MessageOuterClass.Message> sendReply) {]]></replacevalue>
+        </replace>
+        <replace file="${nabu.sourceDirectory}/src/main/java/org/peergos/protocol/bitswap/BitswapEngine.java" encoding="UTF-8" failOnNoReplacements="true">
+            <replacetoken><![CDATA[import io.prometheus.client.*;
+]]></replacetoken>
+            <replacevalue/>
+        </replace>
+        <replace file="${nabu.sourceDirectory}/src/main/java/org/peergos/protocol/bitswap/BitswapEngine.java" encoding="UTF-8" failOnNoReplacements="true">
+            <replacetoken><![CDATA[buildAndSendMessages(Collections.emptyList(), presences, blocks, source::writeAndFlush);]]></replacetoken>
+            <replacevalue><![CDATA[buildAndSendMessages(Collections.emptyList(), presences, blocks, sendReply);]]></replacevalue>
+        </replace>
+        <replace file="${nabu.sourceDirectory}/src/main/java/org/peergos/protocol/bitswap/BitswapEngine.java" encoding="UTF-8" failOnNoReplacements="true">
+            <replacetoken><![CDATA[        buildAndSendMessages(Collections.emptyList(), presences, blocks, reply -> {
+            sentBytes.inc(reply.getSerializedSize());
+            source.writeAndFlush(reply);
+        });]]></replacetoken>
+            <replacevalue><![CDATA[        buildAndSendMessages(Collections.emptyList(), presences, blocks, sendReply);]]></replacevalue>
+        </replace>
+        <replace file="${nabu.sourceDirectory}/src/main/java/org/peergos/protocol/bitswap/Bitswap.java" encoding="UTF-8" failOnNoReplacements="true">
+            <replacetoken><![CDATA[    public Bitswap(BitswapEngine engine) {
+        super(PROTOCOL_ID, new BitswapProtocol(engine));
+        this.engine = engine;
+    }
+
+    public Bitswap(String protocolId, BitswapEngine engine) {
+        super(protocolId, new BitswapProtocol(engine));]]></replacetoken>
+            <replacevalue><![CDATA[    public Bitswap(BitswapEngine engine) {
+        this(PROTOCOL_ID, engine);
+    }
+
+    public Bitswap(String protocolId, BitswapEngine engine) {
+        super(protocolId, new BitswapProtocol(protocolId, engine));]]></replacevalue>
+        </replace>
+        <replace file="${nabu.sourceDirectory}/src/main/java/org/peergos/protocol/bitswap/BitswapProtocol.java" encoding="UTF-8" failOnNoReplacements="true">
+            <replacetoken><![CDATA[import io.libp2p.protocol.*;]]></replacetoken>
+            <replacevalue><![CDATA[import io.libp2p.core.multistream.ProtocolBinding;
+import io.libp2p.protocol.*;]]></replacevalue>
+        </replace>
+        <replace file="${nabu.sourceDirectory}/src/main/java/org/peergos/protocol/bitswap/BitswapProtocol.java" encoding="UTF-8" failOnNoReplacements="true">
+            <replacetoken><![CDATA[    private final BitswapEngine engine;
+
+    public BitswapProtocol(BitswapEngine engine) {
+        super(MessageOuterClass.Message.getDefaultInstance(), engine.maxMessageSize(), Long.MAX_VALUE);
+        this.engine = engine;
+    }]]></replacetoken>
+            <replacevalue><![CDATA[    private final BitswapEngine engine;
+    private final ProtocolBinding<BitswapController> replyBinding;
+
+    public BitswapProtocol(BitswapEngine engine) {
+        this(Bitswap.PROTOCOL_ID, engine);
+    }
+
+    BitswapProtocol(String protocolId, BitswapEngine engine) {
+        super(MessageOuterClass.Message.getDefaultInstance(), engine.maxMessageSize(), Long.MAX_VALUE);
+        this.engine = engine;
+        this.replyBinding = ProtocolBinding.Companion.createSimple(protocolId, this);
+    }
+
+    private void sendReply(Stream request, MessageOuterClass.Message reply) {
+        // Bitswap peers such as Kubo read replies on a peer-initiated stream.
+        var response = request.getConnection().muxerSession().createStream(replyBinding);
+        response.getController().orTimeout(5, TimeUnit.SECONDS)
+                // Queue the write outside the negotiation callback so the reply is framed only once.
+                .thenCombineAsync(response.getStream(), (controller, stream) -> {
+                    controller.send(reply);
+                    return stream;
+                })
+                // Half-close after writing so Yamux can drain any buffered data before EOF.
+                .thenCompose(stream -> stream.closeWrite().thenCompose(ignored -> stream.closeFuture()))
+                .orTimeout(10, TimeUnit.SECONDS)
+                .exceptionally(failure -> {
+                    response.getStream().thenAccept(Stream::reset);
+                    LOG.log(Level.FINE, "Bitswap reply stream failed", failure);
+                    return null;
+                });
+    }]]></replacevalue>
+        </replace>
+        <replace file="${nabu.sourceDirectory}/src/main/java/org/peergos/protocol/bitswap/BitswapProtocol.java" encoding="UTF-8" failOnNoReplacements="true">
+            <replacetoken><![CDATA[new MessageHandler(engine, initiatorSentBytes, initiatorReceivedBytes)]]></replacetoken>
+            <replacevalue><![CDATA[new MessageHandler(initiatorReceivedBytes)]]></replacevalue>
+        </replace>
+        <replace file="${nabu.sourceDirectory}/src/main/java/org/peergos/protocol/bitswap/BitswapProtocol.java" encoding="UTF-8" failOnNoReplacements="true">
+            <replacetoken><![CDATA[new MessageHandler(engine, responderSentBytes, responderReceivedBytes)]]></replacetoken>
+            <replacevalue><![CDATA[new MessageHandler(responderReceivedBytes)]]></replacevalue>
+        </replace>
+        <replace file="${nabu.sourceDirectory}/src/main/java/org/peergos/protocol/bitswap/BitswapProtocol.java" encoding="UTF-8" failOnNoReplacements="true">
+            <replacetoken><![CDATA[    class MessageHandler implements ProtocolMessageHandler<MessageOuterClass.Message> {
+        private BitswapEngine engine;
+        private final Counter sentBytes, receivedBytes;
+
+        public MessageHandler(BitswapEngine engine, Counter sentBytes, Counter receivedBytes) {
+            this.engine = engine;
+            this.sentBytes = sentBytes;
+            this.receivedBytes = receivedBytes;
+        }]]></replacetoken>
+            <replacevalue><![CDATA[    class MessageHandler implements ProtocolMessageHandler<MessageOuterClass.Message> {
+        private final Counter receivedBytes;
+
+        MessageHandler(Counter receivedBytes) {
+            this.receivedBytes = receivedBytes;
+        }]]></replacevalue>
+        </replace>
+        <replace file="${nabu.sourceDirectory}/src/main/java/org/peergos/protocol/bitswap/BitswapProtocol.java" encoding="UTF-8" failOnNoReplacements="true">
+            <replacetoken><![CDATA[engine.receiveMessage(msg, stream, sentBytes);]]></replacetoken>
+            <replacevalue><![CDATA[engine.receiveMessage(msg, stream, reply -> sendReply(stream, reply));]]></replacevalue>
         </replace>
         <replace file="${nabu.sourceDirectory}/src/main/java/org/peergos/protocol/bitswap/Bitswap.java" encoding="UTF-8" failOnNoReplacements="true">
             <replacetoken><![CDATA[throws InterruptedException, ExecutionException {]]></replacetoken>
