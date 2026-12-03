@@ -1,4 +1,5 @@
 name: "Quarkus ecosystem CI"
+
 on:
   workflow_dispatch:
   watch:
@@ -14,8 +15,49 @@ concurrency:
 jobs:
   build:
     if: github.event_name == 'workflow_dispatch' || github.actor == 'quarkusbot' || github.actor == 'quarkiversebot'
-    uses: quarkiverse/.github/.github/workflows/quarkus-ecosystem-ci.yml@main
-    secrets: inherit
-    with:
-      ecosystem_ci_repo_path: quarkiverse-ipfs
-      java_version: 25
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out quarkus-ipfs
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the Ecosystem CI snapshot installer
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: quarkusio/quarkus-ecosystem-ci
+          ref: fe022b5b88e9d0519ac4cc21800dbe1b4f1ce802
+          sparse-checkout: /setup-quarkus
+          sparse-checkout-cone-mode: false
+          path: ecosystem-ci
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Install the published Quarkus snapshot
+        id: snapshot
+        env:
+          GH_TOKEN: ${{ secrets.ECOSYSTEM_CI_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Set the ECOSYSTEM_CI_TOKEN repository secret."
+            exit 1
+          fi
+
+          bash ecosystem-ci/setup-quarkus main
+
+          snapshot_version=$(sed -n 's/^QUARKUS_VERSION=//p' /tmp/quarkus-env)
+          if [[ ! "$snapshot_version" =~ ^[0-9][A-Za-z0-9.+-]*-SNAPSHOT$ ]]; then
+            echo "::error::Could not identify the installed Quarkus snapshot version."
+            exit 1
+          fi
+          printf 'version=%s\n' "$snapshot_version" >> "$GITHUB_OUTPUT"
+
+      - name: Build and test against the Quarkus snapshot
+        env:
+          QUARKUS_VERSION: ${{ steps.snapshot.outputs.version }}
+        run: python3 -B .github/scripts/maven_verify.py -nsu "-Dquarkus.version=$QUARKUS_VERSION"
