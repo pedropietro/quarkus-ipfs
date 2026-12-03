@@ -2,6 +2,8 @@ name: "Quarkus ecosystem CI"
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '37 1 * * *'
   watch:
     types: [started]
 
@@ -14,7 +16,11 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.actor == 'quarkusbot' || github.actor == 'quarkiversebot'
+    if: >-
+      github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch' ||
+      github.actor == 'quarkusbot' ||
+      github.actor == 'quarkiversebot'
     runs-on: ubuntu-latest
     steps:
       - name: Check out quarkus-ipfs
