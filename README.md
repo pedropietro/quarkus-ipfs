@@ -19,6 +19,10 @@ Quarkus IPFS embeds a Peergos Nabu node in a Quarkus application. Inject CDI ser
 
 See the [public compatibility contract](docs/designs/public-contract.md) for the CDI API, configuration and Nabu boundary.
 
+## Quick start
+
+[Quarkus IPFS quickstart](docs/quickstart.md)
+
 ## 1.0.0
 
 - The public compatibility contract covers the CDI APIs, configuration keys, and Nabu and IPFS types exposed by the extension.
@@ -93,92 +97,6 @@ flowchart LR
 The Brazilian Portuguese EGM index links to the runtime, deployment, and integration-test contracts. [EGM documentation](README.pt-BR.md#contratos-egm)
 
 Upgrading from 0.18.0? The [1.0.0 migration guide](docs/modules/ROOT/pages/migration-1.0.0.adoc) covers the public contract and how to reuse and verify your FILE volume and peer identity.
-
-## Quick start
-
-Use Java 21 or newer and a Maven application with the Quarkus 4.0.0 BOM. Choose an available release from Maven Central. [Quarkus IPFS on Maven Central](https://central.sonatype.com/artifact/io.github.pedropietro/quarkus-ipfs)
-
-Add this dependency under `<dependencies>` in your application's `pom.xml`.
-
-```xml
-<dependency>
-    <groupId>io.github.pedropietro</groupId>
-    <artifactId>quarkus-ipfs</artifactId>
-    <version>1.0.0</version>
-</dependency>
-```
-
-The example uses `io.quarkus:quarkus-rest`. Add it if the application does not already use Quarkus REST. The extension POM declares JitPack for the libp2p dependencies. If your repository policy ignores repositories declared by dependencies, add the following to your application's existing `<repositories>` section, or create that section.
-
-```xml
-<repository>
-    <id>jitpack.io</id>
-    <url>https://jitpack.io</url>
-</repository>
-```
-
-Create `src/main/java/org/acme/BlocksResource.java`.
-
-```java
-package org.acme;
-
-import java.util.concurrent.CompletionStage;
-
-import jakarta.inject.Inject;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.MediaType;
-
-import io.ipfs.cid.Cid;
-import io.quarkiverse.ipfs.runtime.BlockService;
-
-@Path("/blocks")
-public class BlocksResource {
-
-    @Inject
-    BlockService blocks;
-
-    @POST
-    @Consumes(MediaType.APPLICATION_OCTET_STREAM)
-    @Produces(MediaType.TEXT_PLAIN)
-    public CompletionStage<String> put(byte[] bytes) {
-        return blocks.put(bytes, Cid.Codec.Raw).thenApply(Cid::toString);
-    }
-
-    @GET
-    @Path("/{cid}")
-    @Produces(MediaType.APPLICATION_OCTET_STREAM)
-    public CompletionStage<byte[]> get(@PathParam("cid") String cid) {
-        return blocks.get(cid);
-    }
-}
-```
-
-From the application directory, run `mvn quarkus:dev`. Send a block and read it back by its CID.
-
-```sh
-cid=$(curl -fsS -H 'Content-Type: application/octet-stream' \
-  --data-binary 'hello ipfs' http://localhost:8080/blocks)
-curl -fsS "http://localhost:8080/blocks/$cid"
-```
-
-The response is `hello ipfs`. The default `RAM` store lives for one application run. Block, DAG, IPNS, and Kubo calls use a managed executor that does not carry the caller's JTA transaction, so joining them inside `@Transactional` does not move that transaction onto a worker thread. The IPFS work itself is not part of the transaction. To persist blocks, set `quarkus.ipfs.storage-type=FILE` and `quarkus.ipfs.storage-path` to a dedicated directory that the application can write to. [Storage, Dev Services, and network configuration](docs/modules/ROOT/pages/index.adoc)
-
-## Install from a source checkout
-
-To install a local build from the source checkout, use the Maven Wrapper.
-
-```sh
-git clone https://github.com/pedropietro/quarkus-ipfs.git
-cd quarkus-ipfs
-./mvnw -B -pl deployment -am install -DskipTests
-```
-
-On Windows, use `.\mvnw.cmd` in place of `./mvnw`. The build downloads and verifies the pinned Nabu source archive.
 
 ## Verify the extension
 
