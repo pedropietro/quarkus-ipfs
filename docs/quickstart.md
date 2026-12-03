@@ -6,7 +6,7 @@ Install Quarkus IPFS in a Maven application, store a block on the embedded IPFS 
 
 ## Install the extension
 
-This example uses Quarkus IPFS `1.0.0` with the Quarkus `4.0.0` BOM. Check whether the extension version is available on [Maven Central](https://central.sonatype.com/artifact/io.github.pedropietro/quarkus-ipfs). To use a local build, follow [Install from source](#install-from-source) first.
+This example uses Quarkus IPFS `1.0.1` with the Quarkus `4.0.0` BOM. Check whether the extension version is available on [Maven Central](https://central.sonatype.com/artifact/io.github.pedropietro/quarkus-ipfs). To use a local build, follow [Install from source](#install-from-source) first.
 
 For a new application, create an `ipfs-quickstart` directory and save this `pom.xml` inside it. If you already have a Maven application using the Quarkus `4.0.0` BOM, add the `quarkus-ipfs` dependency and include `quarkus-rest` if it is missing.
 
@@ -40,7 +40,7 @@ For a new application, create an `ipfs-quickstart` directory and save this `pom.
         <dependency>
             <groupId>io.github.pedropietro</groupId>
             <artifactId>quarkus-ipfs</artifactId>
-            <version>1.0.0</version>
+            <version>1.0.1</version>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -161,10 +161,10 @@ Stop and restart `mvn quarkus:dev`, then run both requests again to store and re
 
 ## Install from source
 
-Use Git and the extension's Maven Wrapper to install version `1.0.0` in your local Maven repository. The build downloads and verifies the pinned Nabu source archive.
+Use Git and the extension's Maven Wrapper to install version `1.0.1` in your local Maven repository. The build downloads and verifies the pinned Nabu source archive.
 
 ```sh
-git clone --branch v1.0.0 https://github.com/pedropietro/quarkus-ipfs.git
+git clone --branch v1.0.1 https://github.com/pedropietro/quarkus-ipfs.git
 cd quarkus-ipfs
 ./mvnw -B -pl deployment -am install -DskipTests
 ```

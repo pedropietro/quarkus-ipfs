@@ -6,7 +6,7 @@ Instale o Quarkus IPFS em uma aplicação Maven, armazene um bloco no nó IPFS e
 
 ## Instale a extensão
 
-O exemplo usa Quarkus IPFS `1.0.0` com o BOM do Quarkus `4.0.0`. Confira se a versão da extensão está disponível no [Maven Central](https://central.sonatype.com/artifact/io.github.pedropietro/quarkus-ipfs). Para usar uma compilação local, siga primeiro os passos de [Instalação a partir do código-fonte](#instalação-a-partir-do-código-fonte).
+O exemplo usa Quarkus IPFS `1.0.1` com o BOM do Quarkus `4.0.0`. Confira se a versão da extensão está disponível no [Maven Central](https://central.sonatype.com/artifact/io.github.pedropietro/quarkus-ipfs). Para usar uma compilação local, siga primeiro os passos de [Instalação a partir do código-fonte](#instalação-a-partir-do-código-fonte).
 
 Para criar uma aplicação, crie um diretório `ipfs-quickstart` e salve nele o `pom.xml` abaixo. Se você já tem uma aplicação Maven com o BOM do Quarkus `4.0.0`, adicione a dependência `quarkus-ipfs` e inclua `quarkus-rest` se ela ainda estiver ausente.
 
@@ -40,7 +40,7 @@ Para criar uma aplicação, crie um diretório `ipfs-quickstart` e salve nele o 
         <dependency>
             <groupId>io.github.pedropietro</groupId>
             <artifactId>quarkus-ipfs</artifactId>
-            <version>1.0.0</version>
+            <version>1.0.1</version>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -161,10 +161,10 @@ Pare e execute `mvn quarkus:dev` novamente, depois repita as duas requisições 
 
 ## Instalação a partir do código-fonte
 
-Use o Git e o Maven Wrapper da extensão para instalar a versão `1.0.0` no seu repositório Maven local. A compilação baixa e verifica o código-fonte da revisão do Nabu fixada pelo projeto.
+Use o Git e o Maven Wrapper da extensão para instalar a versão `1.0.1` no seu repositório Maven local. A compilação baixa e verifica o código-fonte da revisão do Nabu fixada pelo projeto.
 
 ```sh
-git clone --branch v1.0.0 https://github.com/pedropietro/quarkus-ipfs.git
+git clone --branch v1.0.1 https://github.com/pedropietro/quarkus-ipfs.git
 cd quarkus-ipfs
 ./mvnw -B -pl deployment -am install -DskipTests
 ```
