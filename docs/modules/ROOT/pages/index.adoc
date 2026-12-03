@@ -9,7 +9,7 @@ The extension also provides peer, DAG, and IPNS operations.
 Use Java 21 or newer and the Quarkus 4.0.0 BOM.
 Use the Maven coordinates `io.github.pedropietro:quarkus-ipfs` with a published version. https://central.sonatype.com/artifact/io.github.pedropietro/quarkus-ipfs[Quarkus IPFS on Maven Central]
 Configure JitPack in the consumer if its repository policy requires it.
-The README includes a complete REST resource that injects `BlockService`, writes a block, and reads it by CID. https://github.com/pedropietro/quarkus-ipfs#quick-start[Installation and CDI example]
+The quickstart includes a complete REST resource that injects `BlockService`, writes a block, and reads it by CID. https://github.com/pedropietro/quarkus-ipfs/blob/main/docs/quickstart.md[Installation and CDI example]
 
 To upgrade from 0.18.0, follow the xref:migration-1.0.0.adoc[1.0.0 migration guide].
 
