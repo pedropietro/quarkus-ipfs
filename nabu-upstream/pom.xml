@@ -228,6 +228,16 @@
                 </executions>
             </plugin>
             <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <configuration>
+                    <!-- Vendored Peergos sources. JDK 25 doclint rejects author
+                         addresses, tt tags and other upstream HTML. The javadoc
+                         jar is still produced for Maven Central. -->
+                    <doclint>none</doclint>
+                </configuration>
+            </plugin>
+            <plugin>
                 <artifactId>maven-jar-plugin</artifactId>
                 <configuration>
                     <archive>
