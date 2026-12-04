@@ -88,8 +88,13 @@ case "$mode" in
         ;;
     *) printf 'Expected jvm or native, got %s\n' "$mode" >&2; exit 1 ;;
 esac
+if [[ "$reactor" == false ]]; then
+    case "$ipfs_version" in
+        0.*|1.0.0|1.0.1) package_args+=(-Plegacy-ipfs) ;;
+    esac
+fi
 temp_root=$(cd -- "${TMPDIR:-/tmp}" && pwd -P)
-work=$(mktemp -d "$temp_root/quarkus-ipfs-consumer.XXXXXXXXXX")
+work=$(mktemp -d "$temp_root/quarkus-nabu-consumer.XXXXXXXXXX")
 network=
 cleanup() {
     local status=$?
@@ -165,7 +170,7 @@ fi
 
 stage_artifact() {
     local module=$1 artifact=$2
-    local dest="$work/reactor-repository/io/github/pedropietro/$artifact/$ipfs_version"
+    local dest="$work/reactor-repository/io/quarkiverse/nabu/$artifact/$ipfs_version"
     mkdir -p "$dest"
     cp -- "$root/$module/pom.xml" "$dest/$artifact-$ipfs_version.pom"
     if [[ "$module" != . ]]; then
@@ -174,10 +179,10 @@ stage_artifact() {
 }
 
 if [[ "$reactor" == true ]]; then
-    stage_artifact . quarkus-ipfs-parent
-    stage_artifact nabu-upstream quarkus-ipfs-nabu
-    stage_artifact runtime quarkus-ipfs
-    stage_artifact deployment quarkus-ipfs-deployment
+    stage_artifact . quarkus-nabu-parent
+    stage_artifact nabu-upstream quarkus-nabu-upstream
+    stage_artifact runtime quarkus-nabu
+    stage_artifact deployment quarkus-nabu-deployment
 fi
 printf '<settings/>\n' > "$work/global-settings.xml"
 cp -- "$work/global-settings.xml" "$work/settings.xml"
@@ -194,7 +199,7 @@ print(f"""<settings>
       <id>reactor-artifacts</id>
       <repositories>
         <repository>
-          <id>quarkus-ipfs-reactor</id>
+          <id>quarkus-nabu-reactor</id>
           <url>{repository}</url>
         </repository>
       </repositories>
@@ -203,9 +208,9 @@ print(f"""<settings>
   <activeProfiles><activeProfile>reactor-artifacts</activeProfile></activeProfiles>
 </settings>""")
 PYTHON
-    printf 'Resolving Quarkus IPFS %s with an empty local Maven repository and reactor artifacts (%s, %s).\n' "$ipfs_version" "$mode" "$scenario"
+    printf 'Resolving Quarkus Nabu %s with an empty local Maven repository and reactor artifacts (%s, %s).\n' "$ipfs_version" "$mode" "$scenario"
 else
-    printf 'Resolving Quarkus IPFS %s with an empty local Maven repository (%s, %s).\n' "$ipfs_version" "$mode" "$scenario"
+    printf 'Resolving published extension %s with an empty local Maven repository (%s, %s).\n' "$ipfs_version" "$mode" "$scenario"
 fi
 mkdir -- "$work/repository"
 python3 -B "$root/.github/scripts/maven_verify.py" --package "$root/mvnw" \

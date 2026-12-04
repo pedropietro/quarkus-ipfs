@@ -2,4 +2,4 @@
 
 include::./includes/attributes.adoc[]
 
-include::includes/quarkus-ipfs.adoc[leveloffset=+1, opts=optional]
+include::includes/quarkus-nabu.adoc[leveloffset=+1, opts=optional]

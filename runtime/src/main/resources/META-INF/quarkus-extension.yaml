@@ -1,4 +1,4 @@
-name: Ipfs
+name: Quarkus Nabu
 description: Embeds an IPFS node (via Nabu) in your Quarkus application with CDI injection, block/file/IPNS operations, health checks, and Dev Services.
 metadata:
   keywords:

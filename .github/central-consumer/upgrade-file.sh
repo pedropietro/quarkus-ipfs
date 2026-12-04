@@ -13,7 +13,7 @@ source "$root/integration-tests/src/test/scripts/kubo-test-lib.sh"
 source "$root/integration-tests/src/test/scripts/kubo-hamt-fixture.sh"
 check_artifact "$mode" "$candidate"
 
-network="quarkus-ipfs-upgrade-$$-$RANDOM"
+network="quarkus-nabu-upgrade-$$-$RANDOM"
 writer="$network-writer"
 reader="$network-reader"
 volume="$network-file"
@@ -42,7 +42,7 @@ fi
     printf 'Resolving source quarkus-ipfs %s from Maven Central with an empty Maven cache (%s).\n' "$baseline" "$mode"
     python3 -B "$root/.github/scripts/maven_verify.py" --package "$root/mvnw" \
         -s "$work/settings.xml" -gs "$work/settings.xml" "-Dmaven.repo.local=$work/repository" \
-        "-Dipfs.version=$baseline" -Dquarkus.version=4.0.0 "${package_args[@]}"
+        -Plegacy-ipfs "-Dipfs.version=$baseline" -Dquarkus.version=4.0.0 "${package_args[@]}"
 )
 artifact_path="io/github/pedropietro/quarkus-ipfs/$baseline/quarkus-ipfs-$baseline.jar"
 curl --fail --silent --show-error --retry 2 --max-time 30 \

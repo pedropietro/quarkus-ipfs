@@ -1,4 +1,4 @@
-# Quarkus IPFS
+# Quarkus Nabu
 
 **English** · [Português (Brasil)](README.pt-BR.md)
 
@@ -15,13 +15,13 @@
 
 [Nabu logo](https://github.com/Peergos/nabu/blob/d2454c9af6e05e15d703ef394687857aab2432a9/README.md) · [Quarkus logo](https://github.com/quarkusio/quarkus#readme) · [IPFS logo](https://github.com/ipfs-inactive/logo/blob/26a8332e2b1dc7e711561bc03f2e39e0c99e76f6/index.md) ([CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/))
 
-Quarkus IPFS embeds a Peergos Nabu node in a Quarkus application. Inject CDI services to store and retrieve blocks by CID, manage peers, and work with DAGs and IPNS.
+Quarkus Nabu embeds a Peergos Nabu node in a Quarkus application. Inject CDI services to store and retrieve blocks by CID, manage peers, and work with DAGs and IPNS.
 
 See the [public compatibility contract](docs/designs/public-contract.md) for the CDI API, configuration and Nabu boundary.
 
 ## Quick start
 
-[Quarkus IPFS quickstart](docs/quickstart.md)
+[Quarkus Nabu quickstart](docs/quickstart.md)
 
 ## 1.0.1
 
@@ -180,7 +180,7 @@ It checks publication and resolution in both directions, including a V2-only rec
 
 ```sh
 bash integration-tests/src/test/scripts/kubo-ipns.sh jvm integration-tests/target/quarkus-app
-bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-ipfs-integration-tests-1.0.1-runner
+bash integration-tests/src/test/scripts/kubo-ipns.sh native integration-tests/target/quarkus-nabu-integration-tests-1.0.1-runner
 ```
 
 ### Verify UnixFS with Kubo
@@ -195,14 +195,14 @@ QUARKUS_HTTP_LIMITS_MAX_BODY_SIZE=64M \
 In another terminal, start Kubo offline and run the block exchange from the repository root.
 
 ```sh
-docker run --rm -d --network none --name quarkus-ipfs-kubo --entrypoint sh ipfs/kubo:v0.43.1 -ec '
+docker run --rm -d --network none --name quarkus-nabu-kubo --entrypoint sh ipfs/kubo:v0.43.1 -ec '
   ipfs init --profile=test
   exec ipfs daemon --offline
 '
 # Wait for "Daemon is ready" in docker logs before starting the test.
-QUARKUS_URL=http://127.0.0.1:8080 KUBO_CONTAINER=quarkus-ipfs-kubo \
+QUARKUS_URL=http://127.0.0.1:8080 KUBO_CONTAINER=quarkus-nabu-kubo \
   bash integration-tests/src/test/scripts/kubo-unixfs.sh
-docker stop quarkus-ipfs-kubo
+docker stop quarkus-nabu-kubo
 ```
 
 The test transfers blocks by CID and verifies that both implementations read the original multiblock file and its directory entry. It also checks that a file larger than 256 KiB and a file that needs nested links get the same root CID from the embedded node and from Kubo.

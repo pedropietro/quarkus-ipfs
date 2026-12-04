@@ -3,12 +3,12 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>io.github.pedropietro</groupId>
-        <artifactId>quarkus-ipfs-parent</artifactId>
+        <groupId>io.quarkiverse.nabu</groupId>
+        <artifactId>quarkus-nabu-parent</artifactId>
         <version>1.0.1</version>
     </parent>
-    <artifactId>quarkus-ipfs-integration-tests</artifactId>
-    <name>Quarkus Ipfs - Integration Tests</name>
+    <artifactId>quarkus-nabu-integration-tests</artifactId>
+    <name>Quarkus Nabu - Integration Tests</name>
 
     <properties>
         <ipfs.test.micrometer>false</ipfs.test.micrometer>
@@ -20,8 +20,8 @@
             <artifactId>quarkus-rest</artifactId>
         </dependency>
         <dependency>
-            <groupId>io.github.pedropietro</groupId>
-            <artifactId>quarkus-ipfs</artifactId>
+            <groupId>io.quarkiverse.nabu</groupId>
+            <artifactId>quarkus-nabu</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>

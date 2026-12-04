@@ -7,7 +7,7 @@ h|[.header-title]##Configuration property##
 h|Type
 h|Default
 
-a|icon:lock[title=Fixed at build time] [[quarkus-ipfs_quarkus-ipfs-enabled]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-enabled[`+++quarkus.ipfs.enabled+++`]##
+a|icon:lock[title=Fixed at build time] [[quarkus-nabu_quarkus-ipfs-enabled]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-enabled[`+++quarkus.ipfs.enabled+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.enabled+++[]
 endif::add-copy-button-to-config-props[]
@@ -28,7 +28,7 @@ endif::add-copy-button-to-env-var[]
 |boolean
 |`+++true+++`
 
-a|icon:lock[title=Fixed at build time] [[quarkus-ipfs_quarkus-ipfs-kubo-enabled]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-kubo-enabled[`+++quarkus.ipfs.kubo.enabled+++`]##
+a|icon:lock[title=Fixed at build time] [[quarkus-nabu_quarkus-ipfs-kubo-enabled]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-kubo-enabled[`+++quarkus.ipfs.kubo.enabled+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.kubo.enabled+++[]
 endif::add-copy-button-to-config-props[]
@@ -49,7 +49,7 @@ endif::add-copy-button-to-env-var[]
 |boolean
 |`+++false+++`
 
-a|icon:lock[title=Fixed at build time] [[quarkus-ipfs_quarkus-ipfs-kubo-health-enabled]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-kubo-health-enabled[`+++quarkus.ipfs.kubo.health-enabled+++`]##
+a|icon:lock[title=Fixed at build time] [[quarkus-nabu_quarkus-ipfs-kubo-health-enabled]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-kubo-health-enabled[`+++quarkus.ipfs.kubo.health-enabled+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.kubo.health-enabled+++[]
 endif::add-copy-button-to-config-props[]
@@ -70,7 +70,7 @@ endif::add-copy-button-to-env-var[]
 |boolean
 |`+++false+++`
 
-a|icon:lock[title=Fixed at build time] [[quarkus-ipfs_quarkus-ipfs-health-enabled]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-health-enabled[`+++quarkus.ipfs.health-enabled+++`]##
+a|icon:lock[title=Fixed at build time] [[quarkus-nabu_quarkus-ipfs-health-enabled]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-health-enabled[`+++quarkus.ipfs.health-enabled+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.health-enabled+++[]
 endif::add-copy-button-to-config-props[]
@@ -91,7 +91,7 @@ endif::add-copy-button-to-env-var[]
 |boolean
 |`+++true+++`
 
-a|icon:lock[title=Fixed at build time] [[quarkus-ipfs_quarkus-ipfs-metrics-enabled]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-metrics-enabled[`+++quarkus.ipfs.metrics-enabled+++`]##
+a|icon:lock[title=Fixed at build time] [[quarkus-nabu_quarkus-ipfs-metrics-enabled]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-metrics-enabled[`+++quarkus.ipfs.metrics-enabled+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.metrics-enabled+++[]
 endif::add-copy-button-to-config-props[]
@@ -112,7 +112,7 @@ endif::add-copy-button-to-env-var[]
 |boolean
 |`+++true+++`
 
-a|icon:lock[title=Fixed at build time] [[quarkus-ipfs_quarkus-ipfs-storage-type]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-storage-type[`+++quarkus.ipfs.storage-type+++`]##
+a|icon:lock[title=Fixed at build time] [[quarkus-nabu_quarkus-ipfs-storage-type]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-storage-type[`+++quarkus.ipfs.storage-type+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.storage-type+++[]
 endif::add-copy-button-to-config-props[]
@@ -133,7 +133,7 @@ endif::add-copy-button-to-env-var[]
 a|`ram`, `file`
 |`+++ram+++`
 
-a|icon:lock[title=Fixed at build time] [[quarkus-ipfs_quarkus-ipfs-devservices-enabled]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-devservices-enabled[`+++quarkus.ipfs.devservices.enabled+++`]##
+a|icon:lock[title=Fixed at build time] [[quarkus-nabu_quarkus-ipfs-devservices-enabled]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-devservices-enabled[`+++quarkus.ipfs.devservices.enabled+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.devservices.enabled+++[]
 endif::add-copy-button-to-config-props[]
@@ -154,7 +154,7 @@ endif::add-copy-button-to-env-var[]
 |boolean
 |`+++true+++`
 
-a|icon:lock[title=Fixed at build time] [[quarkus-ipfs_quarkus-ipfs-devservices-port]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-devservices-port[`+++quarkus.ipfs.devservices.port+++`]##
+a|icon:lock[title=Fixed at build time] [[quarkus-nabu_quarkus-ipfs-devservices-port]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-devservices-port[`+++quarkus.ipfs.devservices.port+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.devservices.port+++[]
 endif::add-copy-button-to-config-props[]
@@ -175,7 +175,7 @@ endif::add-copy-button-to-env-var[]
 |int
 |`+++0+++`
 
-a| [[quarkus-ipfs_quarkus-ipfs-swarm-addresses]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-swarm-addresses[`+++quarkus.ipfs.swarm-addresses+++`]##
+a| [[quarkus-nabu_quarkus-ipfs-swarm-addresses]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-swarm-addresses[`+++quarkus.ipfs.swarm-addresses+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.swarm-addresses+++[]
 endif::add-copy-button-to-config-props[]
@@ -196,7 +196,7 @@ endif::add-copy-button-to-env-var[]
 |list of string
 |
 
-a| [[quarkus-ipfs_quarkus-ipfs-bootstrap-addresses]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-bootstrap-addresses[`+++quarkus.ipfs.bootstrap-addresses+++`]##
+a| [[quarkus-nabu_quarkus-ipfs-bootstrap-addresses]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-bootstrap-addresses[`+++quarkus.ipfs.bootstrap-addresses+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.bootstrap-addresses+++[]
 endif::add-copy-button-to-config-props[]
@@ -217,7 +217,7 @@ endif::add-copy-button-to-env-var[]
 |list of string
 |
 
-a| [[quarkus-ipfs_quarkus-ipfs-storage-path]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-storage-path[`+++quarkus.ipfs.storage-path+++`]##
+a| [[quarkus-nabu_quarkus-ipfs-storage-path]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-storage-path[`+++quarkus.ipfs.storage-path+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.storage-path+++[]
 endif::add-copy-button-to-config-props[]
@@ -238,7 +238,7 @@ endif::add-copy-button-to-env-var[]
 |string
 |
 
-a| [[quarkus-ipfs_quarkus-ipfs-provide-blocks]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-provide-blocks[`+++quarkus.ipfs.provide-blocks+++`]##
+a| [[quarkus-nabu_quarkus-ipfs-provide-blocks]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-provide-blocks[`+++quarkus.ipfs.provide-blocks+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.provide-blocks+++[]
 endif::add-copy-button-to-config-props[]
@@ -259,7 +259,7 @@ endif::add-copy-button-to-env-var[]
 |boolean
 |`+++false+++`
 
-a| [[quarkus-ipfs_quarkus-ipfs-run-bitswap]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-run-bitswap[`+++quarkus.ipfs.run-bitswap+++`]##
+a| [[quarkus-nabu_quarkus-ipfs-run-bitswap]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-run-bitswap[`+++quarkus.ipfs.run-bitswap+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.run-bitswap+++[]
 endif::add-copy-button-to-config-props[]
@@ -280,7 +280,7 @@ endif::add-copy-button-to-env-var[]
 |boolean
 |`+++true+++`
 
-a| [[quarkus-ipfs_quarkus-ipfs-async-bootstrap]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-async-bootstrap[`+++quarkus.ipfs.async-bootstrap+++`]##
+a| [[quarkus-nabu_quarkus-ipfs-async-bootstrap]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-async-bootstrap[`+++quarkus.ipfs.async-bootstrap+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.async-bootstrap+++[]
 endif::add-copy-button-to-config-props[]
@@ -301,7 +301,7 @@ endif::add-copy-button-to-env-var[]
 |boolean
 |`+++true+++`
 
-a| [[quarkus-ipfs_quarkus-ipfs-identity-private-key]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-identity-private-key[`+++quarkus.ipfs.identity-private-key+++`]##
+a| [[quarkus-nabu_quarkus-ipfs-identity-private-key]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-identity-private-key[`+++quarkus.ipfs.identity-private-key+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.identity-private-key+++[]
 endif::add-copy-button-to-config-props[]
@@ -322,7 +322,7 @@ endif::add-copy-button-to-env-var[]
 |string
 |
 
-a| [[quarkus-ipfs_quarkus-ipfs-directory-listing-timeout]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-directory-listing-timeout[`+++quarkus.ipfs.directory-listing-timeout+++`]##
+a| [[quarkus-nabu_quarkus-ipfs-directory-listing-timeout]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-directory-listing-timeout[`+++quarkus.ipfs.directory-listing-timeout+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.directory-listing-timeout+++[]
 endif::add-copy-button-to-config-props[]
@@ -340,10 +340,10 @@ ifndef::add-copy-button-to-env-var[]
 Environment variable: `+++QUARKUS_IPFS_DIRECTORY_LISTING_TIMEOUT+++`
 endif::add-copy-button-to-env-var[]
 --
-|link:https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/time/Duration.html[Duration] link:#duration-note-anchor-quarkus-ipfs_quarkus-ipfs[icon:question-circle[title=More information about the Duration format]]
+|link:https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/time/Duration.html[Duration] link:#duration-note-anchor-quarkus-nabu_quarkus-ipfs[icon:question-circle[title=More information about the Duration format]]
 |`+++PT30S+++`
 
-a| [[quarkus-ipfs_quarkus-ipfs-kubo-api-url]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-kubo-api-url[`+++quarkus.ipfs.kubo.api-url+++`]##
+a| [[quarkus-nabu_quarkus-ipfs-kubo-api-url]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-kubo-api-url[`+++quarkus.ipfs.kubo.api-url+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.kubo.api-url+++[]
 endif::add-copy-button-to-config-props[]
@@ -364,7 +364,7 @@ endif::add-copy-button-to-env-var[]
 |link:https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/net/URI.html[URI]
 |`+++http://127.0.0.1:5001+++`
 
-a| [[quarkus-ipfs_quarkus-ipfs-kubo-timeout]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-kubo-timeout[`+++quarkus.ipfs.kubo.timeout+++`]##
+a| [[quarkus-nabu_quarkus-ipfs-kubo-timeout]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-kubo-timeout[`+++quarkus.ipfs.kubo.timeout+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.kubo.timeout+++[]
 endif::add-copy-button-to-config-props[]
@@ -382,10 +382,10 @@ ifndef::add-copy-button-to-env-var[]
 Environment variable: `+++QUARKUS_IPFS_KUBO_TIMEOUT+++`
 endif::add-copy-button-to-env-var[]
 --
-|link:https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/time/Duration.html[Duration] link:#duration-note-anchor-quarkus-ipfs_quarkus-ipfs[icon:question-circle[title=More information about the Duration format]]
+|link:https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/time/Duration.html[Duration] link:#duration-note-anchor-quarkus-nabu_quarkus-ipfs[icon:question-circle[title=More information about the Duration format]]
 |`+++PT30S+++`
 
-a| [[quarkus-ipfs_quarkus-ipfs-kubo-bearer-token]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-kubo-bearer-token[`+++quarkus.ipfs.kubo.bearer-token+++`]##
+a| [[quarkus-nabu_quarkus-ipfs-kubo-bearer-token]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-kubo-bearer-token[`+++quarkus.ipfs.kubo.bearer-token+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.kubo.bearer-token+++[]
 endif::add-copy-button-to-config-props[]
@@ -406,7 +406,7 @@ endif::add-copy-button-to-env-var[]
 |string
 |
 
-a| [[quarkus-ipfs_quarkus-ipfs-kubo-tls-configuration-name]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-kubo-tls-configuration-name[`+++quarkus.ipfs.kubo.tls-configuration-name+++`]##
+a| [[quarkus-nabu_quarkus-ipfs-kubo-tls-configuration-name]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-kubo-tls-configuration-name[`+++quarkus.ipfs.kubo.tls-configuration-name+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.kubo.tls-configuration-name+++[]
 endif::add-copy-button-to-config-props[]
@@ -427,7 +427,7 @@ endif::add-copy-button-to-env-var[]
 |string
 |
 
-a|icon:lock[title=Fixed at build time] [[quarkus-ipfs_quarkus-ipfs-devservices-shared]] [.property-path]##link:#quarkus-ipfs_quarkus-ipfs-devservices-shared[[.line-through]#`+++quarkus.ipfs.devservices.shared+++`#]##
+a|icon:lock[title=Fixed at build time] [[quarkus-nabu_quarkus-ipfs-devservices-shared]] [.property-path]##link:#quarkus-nabu_quarkus-ipfs-devservices-shared[[.line-through]#`+++quarkus.ipfs.devservices.shared+++`#]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.ipfs.devservices.shared+++[]
 endif::add-copy-button-to-config-props[]
@@ -454,7 +454,7 @@ endif::add-copy-button-to-env-var[]
 
 ifndef::no-duration-note[]
 [NOTE]
-[id=duration-note-anchor-quarkus-ipfs_quarkus-ipfs]
+[id=duration-note-anchor-quarkus-nabu_quarkus-ipfs]
 .About the Duration format
 ====
 To write duration values, use the standard `java.time.Duration` format.

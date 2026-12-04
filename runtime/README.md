@@ -1,8 +1,8 @@
-# Quarkus IPFS Runtime
+# Quarkus Nabu Runtime
 
 ## Visão geral
 
-O artefato `quarkus-ipfs` reúne o nó IPFS embutido com Nabu e o cliente HTTP para um nó Kubo externo. O módulo `deployment` registra os beans conforme a configuração da aplicação. [POM do módulo](./pom.xml) · [Deployment](../deployment/README.md)
+O artefato `quarkus-nabu` reúne o nó IPFS embutido com Nabu e o cliente HTTP para um nó Kubo externo. O módulo `deployment` registra os beans conforme a configuração da aplicação. [POM do módulo](./pom.xml) · [Deployment](../deployment/README.md)
 
 ## Subdiretórios e limites
 

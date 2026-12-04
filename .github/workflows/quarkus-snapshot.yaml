@@ -23,7 +23,7 @@ jobs:
       github.actor == 'quarkiversebot'
     runs-on: ubuntu-latest
     steps:
-      - name: Check out quarkus-ipfs
+      - name: Check out Quarkus Nabu
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
@@ -84,9 +84,9 @@ jobs:
           fi
 
           printf '%s\n' \
-            "Quarkus IPFS Ecosystem CI result: **$RESULT**" \
+            "Quarkus Nabu Ecosystem CI result: **$RESULT**" \
             "" \
             "- Quarkus snapshot: \`${QUARKUS_VERSION:-unavailable}\`" \
-            "- Quarkus IPFS commit: \`$GITHUB_SHA\`" \
+            "- Quarkus Nabu commit: \`$GITHUB_SHA\`" \
             "- [GitHub Actions run (attempt $GITHUB_RUN_ATTEMPT)]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT)" \
             | gh issue comment 59041 --repo quarkusio/quarkus --body-file -

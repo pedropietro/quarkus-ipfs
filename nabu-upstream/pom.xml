@@ -3,13 +3,13 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>io.github.pedropietro</groupId>
-        <artifactId>quarkus-ipfs-parent</artifactId>
+        <groupId>io.quarkiverse.nabu</groupId>
+        <artifactId>quarkus-nabu-parent</artifactId>
         <version>1.0.1</version>
     </parent>
-    <artifactId>quarkus-ipfs-nabu</artifactId>
-    <name>Quarkus IPFS - Nabu</name>
-    <description>Nabu library built from the pinned Peergos sources for Quarkus IPFS</description>
+    <artifactId>quarkus-nabu-upstream</artifactId>
+    <name>Quarkus Nabu - Upstream Library</name>
+    <description>Nabu library built from the pinned Peergos sources for Quarkus Nabu</description>
 
     <licenses>
         <license>

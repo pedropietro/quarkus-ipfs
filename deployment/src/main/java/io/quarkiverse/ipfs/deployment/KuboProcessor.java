@@ -41,7 +41,7 @@ class KuboProcessor {
 
     @BuildStep
     ExtensionSslNativeSupportBuildItem kuboSsl(IpfsBuildTimeConfig config) {
-        return config.kuboEnabled() ? new ExtensionSslNativeSupportBuildItem("ipfs") : null;
+        return config.kuboEnabled() ? new ExtensionSslNativeSupportBuildItem("nabu") : null;
     }
 
     @BuildStep

@@ -2,7 +2,7 @@
 
 ## Visão geral
 
-As fontes de produção do módulo entregam as classes e os recursos do artefato `quarkus-ipfs`.
+As fontes de produção do módulo entregam as classes e os recursos do artefato `quarkus-nabu`.
 
 ## Subdiretórios e limites
 

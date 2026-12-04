@@ -1,4 +1,4 @@
-# Contrato público do Quarkus IPFS
+# Contrato público do Quarkus Nabu
 
 A v0.18.0 publicada é a referência inicial. Este contrato define a compatibilidade que o projeto pretende manter até a primeira versão estável e nas atualizações dentro de uma mesma versão principal.
 
