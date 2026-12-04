@@ -2,7 +2,7 @@
 
 ## Visão geral
 
-Este diretório reúne o código de produção do artefato `quarkus-ipfs-deployment`.
+Este diretório reúne o código de produção do artefato `quarkus-nabu-deployment`.
 
 ## Subdiretórios e limites
 

@@ -2,7 +2,7 @@
 
 ## Visão geral
 
-O módulo Maven `quarkus-ipfs-integration-tests` empacota uma aplicação consumidora da extensão com Quarkus REST e SmallRye Health. O POM pai inclui o módulo pelo perfil `it` quando `performRelease` está ausente ou tem valor diferente de `true`. [POM do módulo](./pom.xml) · [POM raiz](../pom.xml)
+O módulo Maven `quarkus-nabu-integration-tests` empacota uma aplicação consumidora da extensão com Quarkus REST e SmallRye Health. O POM pai inclui o módulo pelo perfil `it` quando `performRelease` está ausente ou tem valor diferente de `true`. [POM do módulo](./pom.xml) · [POM raiz](../pom.xml)
 
 ## Subdiretórios e limites
 

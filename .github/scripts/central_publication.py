@@ -15,8 +15,8 @@ import uuid
 
 
 PORTAL = "https://central.sonatype.com/api/v1/publisher"
-GROUP = "io.github.pedropietro"
-ARTIFACTS = ("quarkus-ipfs", "quarkus-ipfs-deployment", "quarkus-ipfs-nabu", "quarkus-ipfs-parent")
+GROUP = "io.quarkiverse.nabu"
+ARTIFACTS = ("quarkus-nabu", "quarkus-nabu-deployment", "quarkus-nabu-upstream", "quarkus-nabu-parent")
 PENDING = {"PENDING", "VALIDATING", "VALIDATED", "PUBLISHING"}
 TRANSIENT = {408, 429, 500, 502, 503, 504}
 
@@ -67,7 +67,7 @@ class CentralPortal:
             "Content-Type: application/octet-stream\r\n\r\n"
         ).encode()
         body = b"".join((prefix, bundle.read_bytes(), f"\r\n--{boundary}--\r\n".encode()))
-        reply = self.post("upload", {"name": f"quarkus-ipfs-v{version}", "publishingType": "AUTOMATIC"},
+        reply = self.post("upload", {"name": f"quarkus-nabu-v{version}", "publishingType": "AUTOMATIC"},
                           data=body, content_type=f"multipart/form-data; boundary={boundary}")
         return deployment_uuid(reply.strip())
 

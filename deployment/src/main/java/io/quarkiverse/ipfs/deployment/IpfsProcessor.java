@@ -38,7 +38,7 @@ class IpfsProcessor {
 
     @BuildStep
     FeatureBuildItem feature() {
-        return new FeatureBuildItem("ipfs");
+        return new FeatureBuildItem("nabu");
     }
 
     @BuildStep

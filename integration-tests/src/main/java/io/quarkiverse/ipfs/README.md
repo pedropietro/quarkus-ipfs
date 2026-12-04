@@ -2,7 +2,7 @@
 
 ## Visão geral
 
-Este diretório agrupa o código Java da aplicação que consome a extensão Quarkus IPFS.
+Este diretório agrupa o código Java da aplicação que consome a extensão Quarkus Nabu.
 
 ## Subdiretórios e limites
 

@@ -15,7 +15,7 @@ from maven_verify import verify
 
 
 DEPLOYMENT = "77b32e39-e307-4886-a93a-e0c7c6d66471"
-PURLS = [f"pkg:maven/io.github.pedropietro/{artifact}@0.4.0" for artifact in ARTIFACTS]
+PURLS = [f"pkg:maven/io.quarkiverse.nabu/{artifact}@0.4.0" for artifact in ARTIFACTS]
 
 
 class CentralPublicationTest(unittest.TestCase):

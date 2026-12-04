@@ -1,4 +1,4 @@
-"""Check the published Quarkus IPFS API and configuration baseline against a built runtime JAR."""
+"""Check the published IPFS API and configuration baseline against the Quarkus Nabu runtime JAR."""
 
 import argparse
 import hashlib
@@ -124,7 +124,7 @@ def differences(baseline, candidate):
 
 def current_jar():
     version = ET.parse(ROOT / "pom.xml").getroot().findtext("{*}version")
-    return ROOT / "runtime/target" / f"quarkus-ipfs-{version}.jar"
+    return ROOT / "runtime/target" / f"quarkus-nabu-{version}.jar"
 
 
 def main():

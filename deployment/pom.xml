@@ -3,13 +3,13 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>io.github.pedropietro</groupId>
-        <artifactId>quarkus-ipfs-parent</artifactId>
+        <groupId>io.quarkiverse.nabu</groupId>
+        <artifactId>quarkus-nabu-parent</artifactId>
         <version>1.0.1</version>
     </parent>
-    <artifactId>quarkus-ipfs-deployment</artifactId>
-    <name>Quarkus Ipfs - Deployment</name>
-    <description>Build-time processing and native-image configuration for Quarkus IPFS.</description>
+    <artifactId>quarkus-nabu-deployment</artifactId>
+    <name>Quarkus Nabu - Deployment</name>
+    <description>Build-time processing and native-image configuration for Quarkus Nabu.</description>
 
     <dependencies>
         <dependency>
@@ -37,8 +37,8 @@
             <artifactId>quarkus-core-deployment</artifactId>
         </dependency>
         <dependency>
-            <groupId>io.github.pedropietro</groupId>
-            <artifactId>quarkus-ipfs</artifactId>
+            <groupId>io.quarkiverse.nabu</groupId>
+            <artifactId>quarkus-nabu</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -47,8 +47,8 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>io.github.pedropietro</groupId>
-            <artifactId>quarkus-ipfs-nabu</artifactId>
+            <groupId>io.quarkiverse.nabu</groupId>
+            <artifactId>quarkus-nabu-upstream</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>

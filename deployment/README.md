@@ -2,7 +2,7 @@
 
 ## Visão geral
 
-O artefato `quarkus-ipfs-deployment` integra a extensão ao build do Quarkus. Seus processadores registram os beans CDI, agendam a inicialização do nó e integram o cliente Kubo, a prontidão, as métricas e o suporte à imagem nativa. [POM do módulo](./pom.xml)
+O artefato `quarkus-nabu-deployment` integra a extensão ao build do Quarkus. Seus processadores registram os beans CDI, agendam a inicialização do nó e integram o cliente Kubo, a prontidão, as métricas e o suporte à imagem nativa. [POM do módulo](./pom.xml)
 
 ## Subdiretórios e limites
 

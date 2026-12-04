@@ -1,17 +1,19 @@
-= Quarkus IPFS
+= Quarkus Nabu
 
-Quarkus IPFS embeds a Peergos Nabu node in a Quarkus application.
+Quarkus Nabu embeds a Peergos Nabu node in a Quarkus application.
 Use CDI to store blocks and retrieve them by CID.
 The extension also provides peer, DAG, and IPNS operations.
 
 == Installation and CDI
 
 Use Java 21 or newer and the Quarkus 4.0.0 BOM.
-Use the Maven coordinates `io.github.pedropietro:quarkus-ipfs` with a published version. https://central.sonatype.com/artifact/io.github.pedropietro/quarkus-ipfs[Quarkus IPFS on Maven Central]
+Build and install the extension from the current checkout, then use `io.quarkiverse.nabu:quarkus-nabu` with the version from the root POM.
 Configure JitPack in the consumer if its repository policy requires it.
 The quickstart includes a complete REST resource that injects `BlockService`, writes a block, and reads it by CID. https://github.com/pedropietro/quarkus-ipfs/blob/main/docs/quickstart.md[Installation and CDI example]
 
-To upgrade from 0.18.0, follow the xref:migration-1.0.0.adoc[1.0.0 migration guide].
+To switch an existing application to Quarkus Nabu, update the dependency in its POM or dependency management. Use the existing `io.quarkiverse.ipfs` imports and `quarkus.ipfs.*` settings.
+
+For the historical upgrade from 0.18.0, see the xref:migration-1.0.0.adoc[1.0.0 migration guide].
 
 == UnixFS files and directories
 
