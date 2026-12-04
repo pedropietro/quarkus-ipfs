@@ -23,6 +23,31 @@ Consulte o [contrato público de compatibilidade](docs/designs/public-contract.m
 
 [Início rápido do Quarkus IPFS](docs/quickstart.pt-BR.md)
 
+## Instalar uma tag do Git pelo JitPack
+
+O JitPack compila uma tag no primeiro pedido. A extensão é o módulo de runtime. Adicione o repositório e a dependência, e use o nome da tag, com o prefixo `v`, como versão.
+
+```xml
+<repositories>
+    <repository>
+        <id>jitpack.io</id>
+        <url>https://jitpack.io</url>
+    </repository>
+</repositories>
+
+<dependencies>
+    <dependency>
+        <groupId>com.github.pedropietro.quarkus-ipfs</groupId>
+        <artifactId>quarkus-ipfs</artifactId>
+        <version>vX.Y.Z</version>
+    </dependency>
+</dependencies>
+```
+
+O módulo de deployment dessa mesma tag é `com.github.pedropietro.quarkus-ipfs:quarkus-ipfs-deployment:vX.Y.Z`. O Quarkus continua lendo `deployment-artifact` no JAR de runtime. Numa tag deste repositório esse valor é `io.github.pedropietro:quarkus-ipfs-deployment:` seguido da versão Maven gravada na tag, que é a tag sem o `v`. Uma tag já publicada no Maven Central resolve esse JAR de deployment pelo Central.
+
+O `jitpack.yml` seleciona o JDK 21. O JitPack lê esse arquivo na tag que compila. As tags que já existem, inclusive `v0.12.0`, não contêm o arquivo. O JitPack continua compilando essas tags com JDK 17, e o enforcer recusa o build. As coordenadas acima só resolvem para uma tag criada a partir de um commit que contenha `jitpack.yml`.
+
 ## 1.0.1
 
 - Envia respostas Bitswap em um stream dedicado para que o Kubo consiga recuperar blocos UnixFS do nó Nabu embutido.

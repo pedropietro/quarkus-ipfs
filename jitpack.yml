@@ -1,0 +1,12 @@
+# The image that built v0.12.0 is "latest". It prints "Using JDK 17 (default
+# for latest image)" and the enforcer then rejects the build. With a jdk
+# entry that image prints "Using JDK from jitpack.yml" and runs before_install.
+# On the older "default" image, openjdk21 installs SDKMAN's 21.0.2-open and a
+# built-in before_install switches the shell back to Temurin 17 unless
+# before_install is a single string. 21.0.2-open is no longer published, so
+# the string sources jitpack-jdk21.sh, which installs a current JDK 21.
+jdk:
+  - openjdk21
+before_install: 'source ./jitpack-jdk21.sh'
+install:
+  - ./mvnw -B -DskipTests install
